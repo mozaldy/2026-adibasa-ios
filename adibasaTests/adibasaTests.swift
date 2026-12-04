@@ -1,38 +1,226 @@
-//
-//  adibasaTests.swift
-//  adibasaTests
-//
-//  Created by Mohammad Rizaldy Ramadhan on 22/04/26.
-//
-
-import XCTest
+import Foundation
+import Testing
 @testable import adibasa
 
-final class adibasaTests: XCTestCase {
+struct AdibasaV2Tests {
 
-    override func setUpWithError() throws {
-        // Put setup code here. This method is called before the invocation of each test method in the class.
+    // MARK: - 1. AdibasaLM v3 Prompt & Sliding Window Contract
+
+    @Test("Persona system prompt includes anchor details, boundary rule, and user facts")
+    func personaSystemPromptContract() {
+        let persona = ArekanPersona(
+            id: "char_bima",
+            split: "train",
+            name: "Bima",
+            age: 22,
+            origin: "Sidoarjo (kuliah di Surabaya)",
+            role: "mahasiswa teknik informatika semester akhir di ITS Sukolilo",
+            anchorDetails: "warkop langganan Warkop Cak Har dekat gerbang Keputih",
+            personality: "santai, ceplas-ceplos ramah",
+            interests: "ngopi di warkop, main Mobile Legends"
+        )
+
+        let promptWithoutFacts = AdibasaPromptBuilder.buildSystemPrompt(persona: persona, userFacts: [])
+        #expect(promptWithoutFacts.contains("Kamu berperan sebagai Bima, 22 tahun, asal Sidoarjo (kuliah di Surabaya)."))
+        #expect(promptWithoutFacts.contains("Warkop Cak Har"))
+        #expect(promptWithoutFacts.contains("Tetap realistis seperti manusia biasa"))
+        #expect(!promptWithoutFacts.contains("Fakta tentang lawan bicara"))
+
+        let promptWithFacts = AdibasaPromptBuilder.buildSystemPrompt(
+            persona: persona,
+            userFacts: ["nama Aldy", "gak suka kopi", "   "]
+        )
+        #expect(promptWithFacts.hasSuffix("Fakta tentang lawan bicara yang sudah kamu ketahui: nama Aldy; gak suka kopi."))
     }
 
-    override func tearDownWithError() throws {
-        // Put teardown code here. This method is called after the invocation of each test method in the class.
-    }
-
-    func testExample() throws {
-        // This is an example of a functional test case.
-        // Use XCTAssert and related functions to verify your tests produce the correct results.
-        // Any test you write for XCTest can be annotated as throws and async.
-        // Mark your test throws to produce an unexpected failure when your test encounters an uncaught error.
-        // Mark your test async to allow awaiting for asynchronous code to complete. Check the results with assertions afterwards.
-        // XCTest Documentation
-        // https://developer.apple.com/documentation/xctest
-    }
-
-    func testPerformanceExample() throws {
-        // This is an example of a performance test case.
-        self.measure {
-            // Put the code you want to measure the time of here.
+    @Test("Sliding window keeps only the last 10 non-empty messages")
+    func slidingWindowTrimsToTenMessages() {
+        let messages = (1...14).map { idx in
+            ChatMessage(role: idx.isMultiple(of: 2) ? .assistant : .user, text: "Pesan \(idx)")
         }
+        let windowed = AdibasaPromptBuilder.windowedMessages(messages, maxMessages: 10)
+        #expect(windowed.count == 10)
+        #expect(windowed.first?.text == "Pesan 5")
+        #expect(windowed.last?.text == "Pesan 14")
     }
 
+    @Test("Gemma 4 non-thinking chat template formatting")
+    func gemma4CanonicalTemplateFormatting() {
+        let formatted = AdibasaPromptBuilder.formatGemma4Prompt(
+            systemPrompt: "Halo sistem",
+            messages: [
+                ChatMessage(role: .user, text: "Piye kabare?"),
+                ChatMessage(role: .assistant, text: "Apik rek!"),
+                ChatMessage(role: .user, text: "Lagi ngopo?"),
+            ]
+        )
+
+        let expected =
+            "<|turn>system\nHalo sistem<turn|>\n" +
+            "<|turn>user\nPiye kabare?<turn|>\n" +
+            "<|turn>model\nApik rek!<turn|>\n" +
+            "<|turn>user\nLagi ngopo?<turn|>\n" +
+            "<|turn>model\n"
+
+        #expect(formatted == expected)
+    }
+
+    // MARK: - 2. Bug-Fixed Progress & Streak Calculator (Fixes all 3 v1 bugs)
+
+    @Test("Replay does not farm infinite stars and preserves highest lesson score")
+    func progressPreventsStarFarmingAndDowngrade() {
+        let calendar = Calendar(identifier: .gregorian)
+        let day1 = calendar.date(from: DateComponents(year: 2026, month: 12, day: 1, hour: 10))!
+
+        // First completion: 2 stars
+        let first = ProgressCalculator.applyLessonCompletion(
+            current: UserProgress(),
+            lessonId: "lesson_1",
+            earnedStars: 2,
+            learnedWords: ["piye", "apik"],
+            now: day1,
+            calendar: calendar
+        )
+        #expect(first.starsDelta == 2)
+        #expect(first.updatedProgress.totalStars == 2)
+        #expect(first.updatedProgress.lessonProgress["lesson_1"]?.stars == 2)
+        #expect(first.updatedProgress.currentStreak == 1)
+
+        // Replay same day with LOWER score (1 star): no star delta, preserves 2 stars, streak stays 1
+        let lowerReplay = ProgressCalculator.applyLessonCompletion(
+            current: first.updatedProgress,
+            lessonId: "lesson_1",
+            earnedStars: 1,
+            learnedWords: ["piye"],
+            now: day1.addingTimeInterval(300),
+            calendar: calendar
+        )
+        #expect(lowerReplay.starsDelta == 0)
+        #expect(lowerReplay.updatedProgress.totalStars == 2)
+        #expect(lowerReplay.updatedProgress.lessonProgress["lesson_1"]?.stars == 2)
+        #expect(lowerReplay.updatedProgress.lessonProgress["lesson_1"]?.attemptCount == 2)
+        #expect(lowerReplay.updatedProgress.currentStreak == 1)
+        #expect(lowerReplay.streakIncremented == false)
+
+        // Replay same day with HIGHER score (3 stars): only adds +1 delta!
+        let higherReplay = ProgressCalculator.applyLessonCompletion(
+            current: lowerReplay.updatedProgress,
+            lessonId: "lesson_1",
+            earnedStars: 3,
+            learnedWords: ["mulih"],
+            now: day1.addingTimeInterval(600),
+            calendar: calendar
+        )
+        #expect(higherReplay.starsDelta == 1)
+        #expect(higherReplay.updatedProgress.totalStars == 3)
+        #expect(higherReplay.updatedProgress.lessonProgress["lesson_1"]?.stars == 3)
+        #expect(higherReplay.updatedProgress.learnedWords == ["piye", "apik", "mulih"])
+    }
+
+    @Test("Streak increments once per consecutive calendar day and resets after a gap")
+    func streakCalendarDayBehavior() {
+        let calendar = Calendar(identifier: .gregorian)
+        let day1 = calendar.date(from: DateComponents(year: 2026, month: 12, day: 1, hour: 9))!
+        let day2 = calendar.date(from: DateComponents(year: 2026, month: 12, day: 2, hour: 21))!
+        let day5 = calendar.date(from: DateComponents(year: 2026, month: 12, day: 5, hour: 12))!
+
+        let r1 = ProgressCalculator.applyLessonCompletion(
+            current: UserProgress(), lessonId: "l1", earnedStars: 3, learnedWords: [], now: day1, calendar: calendar
+        )
+        #expect(r1.updatedProgress.currentStreak == 1)
+
+        let r2 = ProgressCalculator.applyLessonCompletion(
+            current: r1.updatedProgress, lessonId: "l2", earnedStars: 3, learnedWords: [], now: day2, calendar: calendar
+        )
+        #expect(r2.updatedProgress.currentStreak == 2)
+        #expect(r2.updatedProgress.highestStreak == 2)
+
+        let r3 = ProgressCalculator.applyLessonCompletion(
+            current: r2.updatedProgress, lessonId: "l3", earnedStars: 2, learnedWords: [], now: day5, calendar: calendar
+        )
+        #expect(r3.updatedProgress.currentStreak == 1)
+        #expect(r3.updatedProgress.highestStreak == 2)
+    }
+
+    // MARK: - 3. Offline Dictionary Search, Stem Lookup & Bookmarks
+
+    @Test("Dictionary lookup resolves inflected Javanese words via candidate lemmas")
+    @MainActor
+    func dictionaryInflectionLookupAndFilters() {
+        let suiteName = "adibasa.tests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let entries = [
+            DictionaryEntry(word: "omah", definition: "rumah", labels: ["kata benda"], exampleSentence: "Omahku gedhe."),
+            DictionaryEntry(word: "abrit", definition: "merah", labels: ["kata sifat", "krama"], exampleSentence: "Werni abrit."),
+            DictionaryEntry(word: "tandang", definition: "bekerja", labels: ["kata kerja"], exampleSentence: "Bapak tandang."),
+        ]
+        let store = DictionaryStore(entries: entries, defaults: defaults)
+
+        // Inflected possessive "omahku" -> resolves to "omah"
+        let hit = store.lookup(word: "Omahku!")
+        #expect(hit.exactMatch?.word == "omah")
+
+        // Krama filter
+        let kramaOnly = store.filteredEntries(query: "", filter: .krama)
+        #expect(kramaOnly.map(\.word) == ["abrit"])
+
+        // Bookmarks
+        store.toggleBookmark(entries[0])
+        #expect(store.isBookmarked(entries[0]))
+        #expect(store.filteredEntries(query: "", filter: .bookmarked).map(\.word) == ["omah"])
+    }
+
+    // MARK: - 4. Firestore Schema Decoding Compatibility
+
+    @Test("Firestore v1 Challenge and AppUser schema decode cleanly")
+    func firestoreSchemaCompatibility() throws {
+        let rawChallenge: [String: Any] = [
+            "order": 1,
+            "type": "multiple_options",
+            "question": "Piye kabare?",
+            "instruction": "Pilih jawaban",
+            "word_to_learn": "piye",
+            "options": [
+                ["text": "Apa kabar?", "correct": true],
+                ["text": "Mau makan?", "correct": false],
+            ],
+        ]
+        let decoded = try #require(Challenge.decode(lessonLogicalId: "1/1/1", data: rawChallenge))
+        #expect(decoded.type == .multipleChoice)
+        #expect(decoded.wordToLearn == "piye")
+
+        let userData: [String: Any] = [
+            "email": "arek@suroboyo.id",
+            "display_name": "Aldy",
+            "persona_character": "King",
+            "progress": [
+                "current_streak": 4,
+                "highest_streak": 9,
+                "total_stars": 18,
+                "learned_words": ["piye", "rek"],
+                "lesson_progress": [:],
+            ],
+        ]
+        let user = try FirestoreService.decodeAppUser(uid: "uid-123", data: userData)
+        #expect(user.uid == "uid-123")
+        #expect(user.personaCharacter == .king)
+        #expect(user.progress.totalStars == 18)
+        #expect(user.progress.highestStreak == 9)
+    }
+
+    // MARK: - 5. Bundled Data Integrity
+
+    @Test("Bundled personas_arekan.json loads all 24 personas and kamus_jawa_indo.json loads entries")
+    @MainActor
+    func bundledDataResourcesLoad() {
+        let personaStore = PersonaStore()
+        #expect(personaStore.personas.count == 24)
+        #expect(personaStore.personas.contains(where: { $0.name == "Bima" }))
+
+        let dictStore = DictionaryStore()
+        #expect(dictStore.entries.count > 1000)
+        #expect(dictStore.wordOfTheDay() != nil)
+    }
 }

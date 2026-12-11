@@ -31,7 +31,7 @@ struct ChatSessionView: View {
                 HStack(spacing: 8) {
                     Image(systemName: "memorychip")
                         .font(.caption.weight(.semibold))
-                    Text("RAM perangkat \(String(format: "%.1f", AdibasaModelSpec.deviceRAMGigabytes)) GB — inferensi lokal bisa sedikit lebih lambat.")
+                    Text("Memori perangkat terbatas — balasan AI offline mungkin sedikit lebih lambat.")
                         .font(.caption)
                 }
                 .foregroundStyle(AdibasaTheme.brandBrown.opacity(0.8))
@@ -309,7 +309,7 @@ struct ChatSessionView: View {
         guard !trimmed.isEmpty, !isGenerating else { return }
 
         guard let modelURL = appState.modelManager.installedModelURL else {
-            errorBanner = "Unduh AdibasaLM v3 dhisik supaya bisa ngobrol offline ing perangkatmu."
+            errorBanner = "Unduh Asisten AI dhisik supaya bisa ngobrol offline ing perangkatmu."
             onOpenModelManager()
             return
         }

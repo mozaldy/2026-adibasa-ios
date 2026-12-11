@@ -2,8 +2,8 @@ import Foundation
 
 /// Immutable artifact specification for the shipping on-device `AdibasaLM v3` model.
 nonisolated enum AdibasaModelSpec {
-    static let displayName = "AdibasaLM v3"
-    static let subtitle = "Gemma 4 2.5B • Ngoko Arekan (IQ4_XS)"
+    static let displayName = "Asisten AI Adibasa"
+    static let subtitle = "Bahasa Jawa Ngoko Arekan • Offline"
     static let filename = "adibasa-gemma4-2.5b-v3-IQ4_XS-PLE4.gguf"
     static let downloadURL = URL(
         string: "https://huggingface.co/mozaldy/AdibasaLM/resolve/main/adibasa-gemma4-2.5b-v3-IQ4_XS-PLE4.gguf"

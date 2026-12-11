@@ -18,10 +18,10 @@ struct ModelSetupCard: View {
                     }
 
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("\(AdibasaModelSpec.displayName) Offline")
+                        Text(AdibasaModelSpec.displayName)
                             .font(AdibasaTheme.subheading(16))
                             .foregroundStyle(AdibasaTheme.brandBrown)
-                        Text("Model AI Jawa Arekan (\(AdibasaModelSpec.formattedSize)) • 100% privat ing iPhone")
+                        Text("Ngobrol offline bahasa Jawa (\(AdibasaModelSpec.formattedSize)) • 100% privat")
                             .font(.caption)
                             .foregroundStyle(AdibasaTheme.brandBrown.opacity(0.7))
                     }
@@ -35,7 +35,7 @@ struct ModelSetupCard: View {
                             Haptics.medium()
                             appState.modelManager.startDownload()
                         } label: {
-                            Label("Unduh Model (\(AdibasaModelSpec.formattedSize))", systemImage: "arrow.down.circle.fill")
+                            Label("Unduh Asisten AI (\(AdibasaModelSpec.formattedSize))", systemImage: "arrow.down.circle.fill")
                         }
                         .buttonStyle(AdibasaPrimaryButtonStyle())
 
@@ -92,7 +92,7 @@ struct ModelSetupCard: View {
                     VStack(alignment: .leading, spacing: 6) {
                         ProgressView(value: progress)
                             .tint(AdibasaTheme.brandGreenDark)
-                        Text("Memverifikasi integritas SHA-256 (\(Int(progress * 100))%)...")
+                        Text("Memeriksa file unduhan (\(Int(progress * 100))%)...")
                             .font(.caption)
                             .foregroundStyle(AdibasaTheme.brandGreenDark)
                     }

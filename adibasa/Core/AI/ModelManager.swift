@@ -32,8 +32,8 @@ final class ModelManager: NSObject {
     }
 
     enum InstallSource: String, Equatable {
-        case downloaded = "Unduhan Lokal"
-        case sideloaded = "Sideload (Debug)"
+        case downloaded = "Tersimpan di Perangkat"
+        case sideloaded = "Terpasang Lokal"
     }
 
     private(set) var state: State = .notInstalled
@@ -262,7 +262,7 @@ final class ModelManager: NSObject {
                 guard hash.lowercased() == AdibasaModelSpec.expectedSHA256.lowercased() else {
                     try? FileManager.default.removeItem(at: stagingURL)
                     await MainActor.run { [weak self] in
-                        self?.state = .failed(message: "Verifikasi SHA-256 gagal. File unduhan korup, silakan coba unduh lagi.")
+                        self?.state = .failed(message: "File unduhan tidak lengkap atau rusak. Silakan coba unduh lagi.")
                     }
                     return
                 }

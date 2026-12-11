@@ -183,7 +183,7 @@ struct ProfilTabView: View {
                     }
 
                     VStack(alignment: .leading, spacing: 3) {
-                        Text("Model AI Lokal (\(AdibasaModelSpec.displayName))")
+                        Text("Asisten AI Offline")
                             .font(AdibasaTheme.subheading(15.5))
                             .foregroundStyle(AdibasaTheme.brandBrown)
                         Text(modelStatusSubtitle)
@@ -211,9 +211,9 @@ struct ProfilTabView: View {
         case .paused(let progress, _, _):
             return "Unduhan dijeda (\(Int(progress * 100))%)"
         case .verifying(let progress):
-            return "Verifikasi SHA-256 (\(Int(progress * 100))%)..."
+            return "Memeriksa file unduhan (\(Int(progress * 100))%)..."
         case .notInstalled:
-            return "Belum diunduh • Kelola penyimpanan & tuning"
+            return "Belum diunduh • Kelola penyimpanan & gaya obrolan"
         case .failed:
             return "Unduhan gagal • Ketuk untuk coba lagi"
         }
@@ -288,7 +288,7 @@ struct ProfilTabView: View {
                         .font(AdibasaTheme.caption(13.5))
                         .foregroundStyle(AdibasaTheme.brandBrown.opacity(0.7))
                     Spacer()
-                    Text("Adibasa v2.0 • Build 11")
+                    Text("Versi \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "2.0")")
                         .font(.caption.monospacedDigit())
                         .foregroundStyle(AdibasaTheme.brandBrown.opacity(0.65))
                 }

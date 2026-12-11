@@ -89,7 +89,7 @@ struct NgobrolTabView: View {
                         Button {
                             showingModelSheet = true
                         } label: {
-                            Label("Model AI Lokal (AdibasaLM v3)", systemImage: "cpu")
+                            Label("Asisten AI Offline", systemImage: "cpu")
                         }
 
                         Divider()

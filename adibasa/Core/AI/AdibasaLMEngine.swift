@@ -12,18 +12,18 @@ nonisolated enum AdibasaLMError: LocalizedError, Sendable {
 
     var errorDescription: String? {
         switch self {
-        case .modelNotFound(let path):
-            return "File model AdibasaLM v3 tidak ditemukan (\(path))."
+        case .modelNotFound:
+            return "Data asisten AI belum tersedia di perangkatmu."
         case .failedToLoadModel:
-            return "Gagal memuat bobot AdibasaLM v3 ke memori perangkat."
+            return "Gagal menyiapkan asisten AI di perangkat. Coba ulangi sebentar lagi."
         case .failedToCreateContext:
-            return "Gagal menyiapkan konteks inferensi. Coba tutup aplikasi lain lalu ulangi."
+            return "Memori perangkat sedang penuh. Coba tutup aplikasi lain lalu ulangi."
         case .tokenizationFailed:
-            return "Gagal memproses teks prompt."
-        case .decodeFailed(let code):
-            return "Inferensi terhenti (kode \(code)). Coba mulai obrolan baru."
+            return "Gagal memproses pesanmu. Coba kirim ulang."
+        case .decodeFailed:
+            return "Balasan terhenti sementara. Coba mulai obrolan baru."
         case .cancelled:
-            return "Generasi dibatalkan."
+            return "Balasan dihentikan."
         }
     }
 }

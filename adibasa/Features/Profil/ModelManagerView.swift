@@ -19,12 +19,12 @@ struct ModelManagerView: View {
                 .padding(16)
             }
         }
-        .navigationTitle("Model AI Lokal")
+        .navigationTitle("Asisten AI Offline")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
             appState.modelManager.refreshStatus()
         }
-        .alert("Hapus File Model \(AdibasaModelSpec.displayName)?", isPresented: $showingDeleteAlert) {
+        .alert("Hapus Data \(AdibasaModelSpec.displayName)?", isPresented: $showingDeleteAlert) {
             Button("Batal", role: .cancel) {}
             Button("Hapus (\(AdibasaModelSpec.formattedSize))", role: .destructive) {
                 Task {
@@ -63,7 +63,7 @@ struct ModelManagerView: View {
                     Spacer()
                 }
 
-                Text("Model bahasa Jawa Ngoko Arekan yang dilatih khusus dan berjalan 100% di dalam perangkat tanpa mengirim chat ke server.")
+                Text("Asisten obrolan bahasa Jawa Ngoko Arekan yang berjalan langsung di perangkatmu tanpa mengirim percakapan ke server.")
                     .font(AdibasaTheme.bodyMedium(14))
                     .foregroundStyle(AdibasaTheme.brandBrown.opacity(0.85))
 
@@ -151,7 +151,7 @@ struct ModelManagerView: View {
                     VStack(alignment: .leading, spacing: 8) {
                         ProgressView(value: progress)
                             .tint(AdibasaTheme.brandGreenDark)
-                        Text("Memverifikasi checksum SHA-256 (\(Int(progress * 100))%)...")
+                        Text("Memeriksa file unduhan (\(Int(progress * 100))%)...")
                             .font(.caption)
                             .foregroundStyle(AdibasaTheme.brandGreenDark)
                     }
@@ -181,7 +181,7 @@ struct ModelManagerView: View {
                     .foregroundStyle(AdibasaTheme.brandBrown)
 
                 HStack {
-                    Label("RAM Perangkat", systemImage: "memorychip")
+                    Label("Memori Perangkat", systemImage: "memorychip")
                         .font(AdibasaTheme.bodyMedium(14.5))
                         .foregroundStyle(AdibasaTheme.brandBrown)
                     Spacer()
@@ -191,7 +191,7 @@ struct ModelManagerView: View {
                 }
 
                 if !AdibasaModelSpec.meetsRecommendedRAM {
-                    Text("Disarankan iPhone dengan RAM 6 GB+ untuk kecepatan terbaik. Perangkat ini tetap bisa menjalankan model dengan manajemen memori otomatis.")
+                    Text("Disarankan iPhone dengan memori 6 GB+ untuk kecepatan terbaik. Perangkat ini tetap bisa menjalankan asisten AI secara otomatis.")
                         .font(.caption)
                         .foregroundStyle(AdibasaTheme.brandBrown.opacity(0.72))
                 }
@@ -211,13 +211,13 @@ struct ModelManagerView: View {
                 Divider()
 
                 HStack {
-                    Label("SHA-256", systemImage: "checkmark.shield")
+                    Label("Privasi", systemImage: "checkmark.shield")
                         .font(AdibasaTheme.bodyMedium(14.5))
                         .foregroundStyle(AdibasaTheme.brandBrown)
                     Spacer()
-                    Text("\(AdibasaModelSpec.expectedSHA256.prefix(12))…")
-                        .font(.caption.monospaced())
-                        .foregroundStyle(AdibasaTheme.brandBrown.opacity(0.65))
+                    Text("100% Offline di Perangkat")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(AdibasaTheme.brandGreenDark)
                 }
             }
         }
@@ -231,7 +231,7 @@ struct ModelManagerView: View {
         return AdibasaCard(padding: 16) {
             VStack(alignment: .leading, spacing: 14) {
                 HStack {
-                    Text("Pengaturan Generasi")
+                    Text("Gaya Obrolan")
                         .font(AdibasaTheme.subheading(16))
                         .foregroundStyle(AdibasaTheme.brandBrown)
                     Spacer()
@@ -245,12 +245,12 @@ struct ModelManagerView: View {
 
                 VStack(alignment: .leading, spacing: 4) {
                     HStack {
-                        Text("Kreativitas (Temperature)")
+                        Text("Variasi Jawaban")
                             .font(.subheadline)
                             .foregroundStyle(AdibasaTheme.brandBrown)
                         Spacer()
-                        Text(String(format: "%.2f", chatStore.generationSettings.temperature))
-                            .font(.caption.monospacedDigit().weight(.bold))
+                        Text(creativityLabel(chatStore.generationSettings.temperature))
+                            .font(.caption.weight(.bold))
                             .foregroundStyle(AdibasaTheme.brandGreenDark)
                     }
                     Slider(
@@ -266,12 +266,12 @@ struct ModelManagerView: View {
 
                 VStack(alignment: .leading, spacing: 4) {
                     HStack {
-                        Text("Panjang Maksimum Balasan")
+                        Text("Panjang Balasan")
                             .font(.subheadline)
                             .foregroundStyle(AdibasaTheme.brandBrown)
                         Spacer()
-                        Text("\(chatStore.generationSettings.maxTokens) token")
-                            .font(.caption.monospacedDigit().weight(.bold))
+                        Text(lengthLabel(chatStore.generationSettings.maxTokens))
+                            .font(.caption.weight(.bold))
                             .foregroundStyle(AdibasaTheme.brandGreenDark)
                     }
                     Slider(
@@ -287,7 +287,7 @@ struct ModelManagerView: View {
 
                 VStack(alignment: .leading, spacing: 4) {
                     HStack {
-                        Text("Jendela Konteks Obrolan")
+                        Text("Ingatan Percakapan")
                             .font(.subheadline)
                             .foregroundStyle(AdibasaTheme.brandBrown)
                         Spacer()
@@ -307,5 +307,17 @@ struct ModelManagerView: View {
                 }
             }
         }
+    }
+
+    private func creativityLabel(_ temp: Float) -> String {
+        if temp < 0.45 { return "Fokus" }
+        if temp <= 0.75 { return "Seimbang" }
+        return "Kreatif"
+    }
+
+    private func lengthLabel(_ maxTokens: Int) -> String {
+        if maxTokens <= 112 { return "Singkat" }
+        if maxTokens <= 192 { return "Sedang" }
+        return "Panjang"
     }
 }

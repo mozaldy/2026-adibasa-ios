@@ -1,0 +1,7 @@
+Thanks for testing Adibasa!
+
+What to try in this build:
+- Ngobrol: Chat offline in East Javanese (Ngoko Arekan) with 24 local Surabaya & Sidoarjo characters, tap any Javanese word in a reply for instant Kamus lookup, and personalize your "Tentang Kamu" notes.
+- Belajar: Explore sections, units, and interactive lessons (multiple choice, sentence ordering, and word matching).
+- Kamus: Browse and search the offline Javanese–Indonesian dictionary, bookmark favorite words, and practice any word directly in Ngobrol.
+- Profil: Customize your mascot, manage the offline AI assistant, and optionally sign in to sync your progress.

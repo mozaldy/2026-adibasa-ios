@@ -4,6 +4,7 @@ struct ProfilTabView: View {
     @Environment(AppState.self) private var appState
 
     @State private var showingAuthSheet = false
+    @State private var showingPassport = false
     @State private var showingEditNameAlert = false
     @State private var editedName = ""
     @State private var showingSignOutAlert = false
@@ -19,6 +20,10 @@ struct ProfilTabView: View {
                     VStack(spacing: 16) {
                         profileHeroCard
                         statsGrid
+                        Button { showingPassport = true } label: {
+                            Label("Paspor belajar", systemImage: "book.closed.fill")
+                        }
+                        .buttonStyle(AdibasaPrimaryButtonStyle())
                         mascotPickerCard
                         localAICard
                         accountSyncCard
@@ -29,6 +34,7 @@ struct ProfilTabView: View {
             }
             .navigationTitle("Profil")
             .navigationBarTitleDisplayMode(.large)
+            .sheet(isPresented: $showingPassport) { JourneyPassport() }
             .sheet(isPresented: $showingAuthSheet) {
                 AccountAuthSheet()
             }

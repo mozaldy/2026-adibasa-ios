@@ -35,6 +35,7 @@ nonisolated struct LearningUnit: Identifiable, Hashable, Sendable {
     let title: String
     let description: String
     let reviewLessonId: String?
+    var landscape: JourneyLandscape? = nil
 
     static func decode(documentId: String, data: [String: Any]) -> LearningUnit {
         LearningUnit(
@@ -42,7 +43,8 @@ nonisolated struct LearningUnit: Identifiable, Hashable, Sendable {
             order: (data["order"] as? Int) ?? 0,
             title: (data["title"] as? String) ?? "Unit",
             description: (data["description"] as? String) ?? "",
-            reviewLessonId: data["review_lesson_id"] as? String
+            reviewLessonId: data["review_lesson_id"] as? String,
+            landscape: (data["landscape"] as? String).flatMap { JourneyLandscape(rawValue: $0.lowercased()) }
         )
     }
 }
@@ -180,6 +182,13 @@ nonisolated enum OfflineStarterCurriculum {
             description: "Pesen panganan nang warung, ngopi, lan ngobrol santai bareng konco.",
             backgroundImagePath: "peta_bagian_2"
         ),
+        LearningSection(
+            id: "offline_sec_3",
+            order: 3,
+            title: "Mlaku-Mlaku",
+            description: "Saka gunung tekan segara, ayo dolan bareng!",
+            backgroundImagePath: nil
+        ),
     ]
 
     static func units(for sectionId: String) -> [LearningUnit] {
@@ -190,15 +199,17 @@ nonisolated enum OfflineStarterCurriculum {
                     id: "offline_unit_1_1",
                     order: 1,
                     title: "Sapaan Bendina",
-                    description: "Salam, takon kabar, lan matur nuwun nganggo basa Jawa.",
-                    reviewLessonId: nil
+                    description: "Ketemu konco nang stasiun, nyapa lan takon kabar.",
+                    reviewLessonId: nil,
+                    landscape: .village
                 ),
                 LearningUnit(
                     id: "offline_unit_1_2",
                     order: 2,
                     title: "Anggota Kulawarga",
                     description: "Jeneng sebutan wong tuwa, dulur, lan kanca akrab.",
-                    reviewLessonId: nil
+                    reviewLessonId: nil,
+                    landscape: .city
                 ),
             ]
         case "offline_sec_2":
@@ -207,8 +218,28 @@ nonisolated enum OfflineStarterCurriculum {
                     id: "offline_unit_2_1",
                     order: 1,
                     title: "Nang Warung Kopi",
-                    description: "Ngombe, mangan, lan ngobrol nang warkop Suroboyo.",
-                    reviewLessonId: nil
+                    description: "Ngombe, mangan, lan ngobrol nang warkop pinggir Kali Mas.",
+                    reviewLessonId: nil,
+                    landscape: .river
+                ),
+            ]
+        case "offline_sec_3":
+            return [
+                LearningUnit(
+                    id: "offline_unit_3_1",
+                    order: 1,
+                    title: "Nang Gunung",
+                    description: "Ngomongake hawa lan pemandangan saka sepur.",
+                    reviewLessonId: nil,
+                    landscape: .mountain
+                ),
+                LearningUnit(
+                    id: "offline_unit_3_2",
+                    order: 2,
+                    title: "Dolan nang Pantai",
+                    description: "Ajak konco dolan lan ndelok ombak.",
+                    reviewLessonId: nil,
+                    landscape: .beach
                 ),
             ]
         default:
@@ -380,6 +411,82 @@ nonisolated enum OfflineStarterCurriculum {
                                 MatchingCard(jawa: "Pedhes", indonesia: "Pedas"),
                                 MatchingCard(jawa: "Pait", indonesia: "Pahit"),
                                 MatchingCard(jawa: "Asin", indonesia: "Asin"),
+                            ])
+                        ),
+                    ]
+                ),
+            ]
+        case "offline_unit_3_1":
+            return [
+                Lesson(
+                    id: "offline_lesson_3_1_1",
+                    order: 1,
+                    title: "Hawa & Pemandangan",
+                    newChallengeCount: 2,
+                    srsChallengeCount: 0,
+                    challenges: [
+                        Challenge(
+                            id: "3/1/1-1",
+                            order: 1,
+                            question: "Rek, hawane nang kene adem pol!",
+                            instruction: "Apa tegese ukara iki?",
+                            type: .multipleChoice,
+                            wordToLearn: "adem",
+                            payload: .multipleChoice(options: [
+                                ChallengeOption(text: "Teman-teman, di sini panas sekali!", correct: false),
+                                ChallengeOption(text: "Teman-teman, udara di sini sejuk sekali!", correct: true),
+                                ChallengeOption(text: "Teman-teman, di sini hujan deras!", correct: false),
+                            ])
+                        ),
+                        Challenge(
+                            id: "3/1/1-2",
+                            order: 2,
+                            question: "Aku melihat gunung dari kereta.",
+                            instruction: "Susun ukara iki nganggo basa Jawa",
+                            type: .ordering,
+                            wordToLearn: "sepur",
+                            payload: .ordering(
+                                wordBank: ["gunung", "sepur", "Aku", "saka", "ndelok"],
+                                correctAnswers: ["Aku", "ndelok", "gunung", "saka", "sepur"]
+                            )
+                        ),
+                    ]
+                ),
+            ]
+        case "offline_unit_3_2":
+            return [
+                Lesson(
+                    id: "offline_lesson_3_2_1",
+                    order: 1,
+                    title: "Ayo Ndelok Ombak",
+                    newChallengeCount: 2,
+                    srsChallengeCount: 0,
+                    challenges: [
+                        Challenge(
+                            id: "3/2/1-1",
+                            order: 1,
+                            question: "Opo ae sing ana nang pantai?",
+                            instruction: "Pasangake tembung karo artine",
+                            type: .matchingCards,
+                            wordToLearn: "segara",
+                            payload: .matchingCards(cards: [
+                                MatchingCard(jawa: "Segara", indonesia: "Laut"),
+                                MatchingCard(jawa: "Wedhi", indonesia: "Pasir"),
+                                MatchingCard(jawa: "Prau", indonesia: "Perahu"),
+                                MatchingCard(jawa: "Iwak", indonesia: "Ikan"),
+                            ])
+                        ),
+                        Challenge(
+                            id: "3/2/1-2",
+                            order: 2,
+                            question: "Koen melu ndelok ombak, gak?",
+                            instruction: "Pilih arti sing paling trep",
+                            type: .multipleChoice,
+                            wordToLearn: "melu",
+                            payload: .multipleChoice(options: [
+                                ChallengeOption(text: "Kamu sudah melihat ombak tadi?", correct: false),
+                                ChallengeOption(text: "Kamu takut ombak besar?", correct: false),
+                                ChallengeOption(text: "Kamu ikut melihat ombak, tidak?", correct: true),
                             ])
                         ),
                     ]

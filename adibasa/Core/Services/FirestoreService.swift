@@ -123,14 +123,29 @@ final class FirestoreService {
 
     // MARK: - Curriculum (`sections` -> `units` -> `lessons`)
 
-    func loadSections() async throws -> [LearningSection] {
-        let snap = try await db.collection("sections").order(by: "order").getDocuments()
+    func loadLearningCourse() async -> LearningCourse {
+        // The local Firestore cache may contain only previously visited units.
+        // Require complete server reads before replacing the bundled route.
+        await LearningCourseLoader(
+            sections: { try await self.loadSections(source: .server) },
+            units: { try await self.loadUnits(sectionId: $0.id, source: .server) },
+            lessons: { section, unit in
+                try await self.loadLessons(
+                    sectionId: section.id, sectionOrder: section.order,
+                    unitId: unit.id, unitOrder: unit.order, source: .server
+                )
+            }
+        ).load()
+    }
+
+    func loadSections(source: FirestoreSource = .default) async throws -> [LearningSection] {
+        let snap = try await db.collection("sections").order(by: "order").getDocuments(source: source)
         return snap.documents.map { LearningSection.decode(documentId: $0.documentID, data: $0.data()) }
     }
 
-    func loadUnits(sectionId: String) async throws -> [LearningUnit] {
+    func loadUnits(sectionId: String, source: FirestoreSource = .default) async throws -> [LearningUnit] {
         let snap = try await db.collection("sections").document(sectionId)
-            .collection("units").order(by: "order").getDocuments()
+            .collection("units").order(by: "order").getDocuments(source: source)
         return snap.documents.map { LearningUnit.decode(documentId: $0.documentID, data: $0.data()) }
     }
 
@@ -138,11 +153,12 @@ final class FirestoreService {
         sectionId: String,
         sectionOrder: Int,
         unitId: String,
-        unitOrder: Int
+        unitOrder: Int,
+        source: FirestoreSource = .default
     ) async throws -> [Lesson] {
         let snap = try await db.collection("sections").document(sectionId)
             .collection("units").document(unitId)
-            .collection("lessons").order(by: "order").getDocuments()
+            .collection("lessons").order(by: "order").getDocuments(source: source)
         return snap.documents.map {
             Lesson.decode(
                 documentId: $0.documentID,

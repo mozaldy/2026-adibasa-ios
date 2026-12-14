@@ -15,6 +15,19 @@ enum AppTab: Hashable {
 final class AppState {
     var selectedTab: AppTab = .ngobrol
     var pendingChatDraft: String?
+    private(set) var learningCourse = LearningCourse.starter
+    private(set) var loadingCourse = false
+    private var courseLoaded = false
+
+    func loadCourseIfNeeded(refresh: Bool = false) async {
+        guard !loadingCourse, refresh || !courseLoaded else { return }
+        loadingCourse = true
+        defer { loadingCourse = false }
+        let course = await firestoreService.loadLearningCourse()
+        guard !Task.isCancelled else { return }
+        courseLoaded = true
+        if !course.isOffline { learningCourse = course }
+    }
 
     let authService: AuthService
     let firestoreService: FirestoreService

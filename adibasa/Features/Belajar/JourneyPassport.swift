@@ -1,0 +1,65 @@
+import SwiftUI
+
+struct JourneyPassport: View {
+    @Environment(AppState.self) private var appState
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        let course = appState.learningCourse
+        let progress = appState.currentUser.progress
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 16) {
+                    Text(course.title).font(AdibasaTheme.heading(24))
+                    HStack(spacing: 20) {
+                        Label("\(progress.currentStreak) hari", systemImage: "flame.fill")
+                        Label("\(progress.totalStars) bintang", systemImage: "star.fill")
+                    }
+                    .font(.headline)
+                    .foregroundStyle(JourneyPalette.green)
+                    Text("Selesaikan semua pelajaran dalam satu unit untuk mengumpulkan cap.")
+                        .font(.subheadline)
+                        .multilineTextAlignment(.center)
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 144), spacing: 16)], spacing: 22) {
+                        ForEach(Array(course.units.enumerated()), id: \.element.id) { index, unit in
+                            let earned = unit.isFinished(progress)
+                            VStack(spacing: 7) {
+                                Image(decorative: "Journey/" + unit.landscape.rawValue)
+                                    .resizable().scaledToFit()
+                                    .saturation(earned ? 1 : 0)
+                                    .opacity(earned ? 1 : 0.48)
+                                    .overlay(alignment: .topTrailing) {
+                                        if earned {
+                                            Image(systemName: "checkmark.seal.fill")
+                                                .font(.title).foregroundStyle(.white, JourneyPalette.green)
+                                                .padding(5)
+                                        }
+                                    }
+                                    .accessibilityHidden(true)
+                                Text(unit.title).font(.headline).multilineTextAlignment(.center)
+                                Text(earned ? "Unit \(index + 1) selesai" : "\(unit.finishedCount(progress))/\(unit.lessons.count) selesai")
+                                    .font(.caption.bold())
+                            }
+                            .padding(9)
+                            .accessibilityElement(children: .combine)
+                            .background(.white)
+                            .overlay(Rectangle().strokeBorder(JourneyPalette.ink, style: StrokeStyle(lineWidth: 2, dash: [5, 4])))
+                            .rotationEffect(.degrees(earned ? (index.isMultiple(of: 2) ? -3 : 3) : 0))
+                        }
+                    }
+                }
+                .foregroundStyle(JourneyPalette.ink)
+                .padding(20)
+            }
+            .background(JourneyPalette.paper.ignoresSafeArea())
+            .navigationTitle("Paspor belajar")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Tutup") { dismiss() }
+                }
+            }
+            .task { await appState.loadCourseIfNeeded() }
+        }
+    }
+}

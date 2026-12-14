@@ -162,9 +162,6 @@ private struct TravelingEngine: View, Animatable {
 
                 context.car(EngineArt.tender, at: tender)
                 context.car(EngineArt.overhead, at: engine)
-                let cab = engine.point(-26)
-                context.draw(Image(decorative: "Personas/Adi"),
-                             in: CGRect(x: cab.x - 15, y: cab.y - 13.5, width: 30, height: 27))
                 var drive = context
                 drive.translateBy(x: engine.center.x, y: engine.center.y)
                 drive.rotate(by: .radians(engine.heading))
@@ -179,7 +176,11 @@ private struct TravelingEngine: View, Animatable {
                                           width: 34, height: 4))
                 }
             }
-            // Only the steam needs a render loop while parked at a unit.
+            // Keep the passenger upright as the cab rotates around each bend.
+            let cab = engine.point(-26)
+            JourneyCharacter(role: .passenger, state: .riding, moving: moving, size: 30 * scale)
+                .offset(x: (cab.x - anchor.x) * scale, y: (cab.y - anchor.y) * scale)
+
             if moving {
                 let stack = engine.point(27)
                 TimelineView(.animation(minimumInterval: 1 / 30)) { frame in

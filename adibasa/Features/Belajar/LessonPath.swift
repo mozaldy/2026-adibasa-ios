@@ -1,5 +1,23 @@
 import SwiftUI
 
+enum LessonMapLayout {
+    static let pitch: CGFloat = 125
+    static let firstY: CGFloat = 221
+
+    static func pin(_ index: Int) -> CGPoint {
+        CGPoint(x: index.isMultiple(of: 2) ? 106 : 254, y: firstY + CGFloat(index) * pitch)
+    }
+
+    static func landmarkY(for index: Int, height: CGFloat) -> CGFloat {
+        min(pin(index).y + 95, height - 60)
+    }
+
+    static func minimumHeight(count: Int) -> CGFloat {
+        // Reserve the last landmark even when the ticket grows for a locked lesson.
+        pin(max(0, count - 1)).y + pitch
+    }
+}
+
 /// Below the platform, every turn has a landmark opposite its lesson.
 struct LessonPath: View {
     let landscape: JourneyLandscape
@@ -13,21 +31,21 @@ struct LessonPath: View {
                 let scale = size.width / 360
                 context.scaleBy(x: scale, y: scale)
                 let height = size.height / scale
-                guard height > 221 else { return }
+                guard height > LessonMapLayout.firstY else { return }
                 // Fill the viewport with scenery, but connect only real stops.
-                let rows = Int(ceil((height - 221) / 125))
+                let rows = Int(ceil((height - LessonMapLayout.firstY) / LessonMapLayout.pitch))
                 if landscape == .beach { beach(&context, height: height, t: t) }
                 var path = Path()
-                path.move(to: CGPoint(x: 106, y: 221))
+                path.move(to: LessonMapLayout.pin(0))
                 for i in 0..<rows {
-                    let y = 221 + CGFloat(i) * 125
-                    let x: CGFloat = i.isMultiple(of: 2) ? 106 : 254
+                    let pin = LessonMapLayout.pin(i)
+                    let x = pin.x, y = pin.y
                     if height - y >= 110 {
                         drawLandmark(&context, index: i, x: x < 180 ? 57 : 303,
-                                     y: min(y + 95, height - 60), t: t)
+                                     y: LessonMapLayout.landmarkY(for: i, height: height), t: t)
                     }
                     guard i + 1 < lessonCount else { continue }
-                    path.addCurve(to: CGPoint(x: 360 - x, y: y + 125),
+                    path.addCurve(to: LessonMapLayout.pin(i + 1),
                                   control1: CGPoint(x: x, y: y + 70),
                                   control2: CGPoint(x: 360 - x, y: y + 55))
                 }

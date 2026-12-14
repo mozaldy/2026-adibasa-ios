@@ -6,6 +6,8 @@ struct LevelCompleteView: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    @AppStorage("journey.paused") private var paused = false
+
     let lessonTitle: String
     let earnedStars: Int
     let starsDelta: Int
@@ -30,7 +32,7 @@ struct LevelCompleteView: View {
                     character: appState.currentUser.personaCharacter,
                     outfit: appState.currentUser.mascotOutfit,
                     state: earnedStars >= 3 ? .celebrating : .happy,
-                    framing: .fullBody
+                    framing: .fullBody, moving: !paused
                 )
                 .frame(width: 170, height: 170)
                 .padding(.top, 12)
@@ -101,7 +103,7 @@ struct LevelCompleteView: View {
         }
         .onAppear {
             Haptics.success()
-            if !reduceMotion { confettiCounter += 1 }
+            if !reduceMotion && !paused { confettiCounter += 1 }
         }
     }
 

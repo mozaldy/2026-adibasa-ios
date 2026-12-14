@@ -14,6 +14,10 @@ struct LessonSelectionView: View {
     @State private var activeLesson: Lesson?
     @State private var arrived = false
     @State private var wasNew = false
+    @State private var atPlatform = true
+    @State private var walking = false
+    @State private var platformVisible = true
+    @State private var celebrating: Int?
 
     private var progress: UserProgress { appState.currentUser.progress }
     private var current: Int { selected ?? unit.nextLesson(progress) }
@@ -66,46 +70,41 @@ struct LessonSelectionView: View {
         GeometryReader { bounds in
             let width = min(bounds.size.width, 620)
             let scale = width / 360
-            let height = max(bounds.size.height, (CGFloat(unit.lessons.count - 1) * 125 + 294) * scale)
+            let mapHeight = max(bounds.size.height / max(scale, 0.01),
+                                LessonMapLayout.minimumHeight(count: unit.lessons.count))
+            let height = mapHeight * scale
             ScrollViewReader { scroll in
                 ScrollView {
                     ZStack(alignment: .topLeading) {
-                        JourneyScenery(landscape: unit.landscape, index: number, moving: animate, isArrival: true)
+                        JourneyScenery(landscape: unit.landscape, index: number, moving: animate && platformVisible, isArrival: true)
                             .frame(width: width, height: 225 * scale)
                             .brightness(colorScheme == .dark ? -0.22 : 0)
-                        JourneyLocomotive(moving: animate, facingRight: false)
+                            .onScrollVisibilityChange(threshold: 0.01) { platformVisible = $0 }
+                        JourneyLocomotive(moving: animate && platformVisible, facingRight: false)
                             .scaleEffect(scale)
                             .position(x: (arrived ? 291 : 435) * scale, y: 142 * scale)
                         LessonPath(landscape: unit.landscape, lessonCount: unit.lessons.count, moving: animate)
                             .brightness(colorScheme == .dark ? -0.22 : 0)
+                        ForEach(JourneyResident.cast(for: unit.landscape, count: unit.lessons.count,
+                                                     height: mapHeight)) { resident in
+                            JourneyResidentView(resident: resident, selected: current == resident.lesson,
+                                                completed: celebrating == resident.lesson,
+                                                landscape: unit.landscape, moving: animate && !atPlatform, scale: scale)
+                                .position(x: resident.position.x * scale, y: resident.position.y * scale)
+                        }
+                        traveler(scale: scale)
                         ForEach(Array(unit.lessons.enumerated()), id: \.element.id) { index, lesson in
-                            let x = index.isMultiple(of: 2) ? 106.0 : 254.0
-                            let y = 221.0 + 125.0 * CGFloat(index)
-                            if current == index {
-                                RiveMascotView(
-                                    character: appState.currentUser.personaCharacter,
-                                    outfit: appState.currentUser.mascotOutfit,
-                                    state: .happy,
-                                    framing: .fullBody
-                                )
-                                .frame(width: 68 * scale, height: 68 * scale)
-                                .position(x: (x + (x < 180 ? 69 : -69)) * scale, y: (y + 10) * scale)
-                                .accessibilityHidden(true)
-                                .offset(x: arrived ? 0 : 120 * scale, y: arrived ? 0 : -78 * scale)
-                                .opacity(arrived ? 1 : 0)
-                                .animation(animate && unit.finishedCount(progress) == 0
-                                    ? .spring(duration: 0.55, bounce: 0.35).delay(0.85) : nil, value: arrived)
-                            }
+                            let point = LessonMapLayout.pin(index)
                             pin(lesson, at: index)
-                                .position(x: x * scale, y: y * scale)
+                                .position(x: point.x * scale, y: point.y * scale)
                         }
                         // Scroll targets have real row bounds, unlike positioned pins.
                         VStack(spacing: 0) {
                             ForEach(unit.lessons.indices, id: \.self) { index in
-                                Color.clear.frame(height: 125 * scale).id(index)
+                                Color.clear.frame(height: LessonMapLayout.pitch * scale).id(index)
                             }
                         }
-                        .offset(y: 158 * scale)
+                        .offset(y: (LessonMapLayout.firstY - LessonMapLayout.pitch / 2) * scale)
                         .allowsHitTesting(false)
                     }
                     .frame(width: width, height: height)
@@ -114,20 +113,72 @@ struct LessonSelectionView: View {
                 .scrollIndicators(.hidden)
                 .scrollBounceBehavior(.basedOnSize)
                 .task {
-                    guard !arrived else { return }
+                    guard !arrived else {
+                        atPlatform = false
+                        return
+                    }
                     selected = current
                     if current > 0 { scroll.scrollTo(current, anchor: .center) }
                     let playArrival = animate && unit.finishedCount(progress) == 0
-                    if playArrival { try? await Task.sleep(for: .milliseconds(200)) }
-                    withAnimation(playArrival ? .easeOut(duration: 1.1) : nil) { arrived = true }
+                    guard playArrival else {
+                        arrived = true
+                        atPlatform = false
+                        return
+                    }
+                    withAnimation(.easeOut(duration: 1.1)) { arrived = true }
+                    try? await Task.sleep(for: .seconds(1.1))
+                    guard !Task.isCancelled, atPlatform else { return }
+                    withAnimation(.easeInOut(duration: 0.72)) {
+                        atPlatform = false
+                        walking = true
+                    }
+                }
+                .onChange(of: animate) {
+                    if !animate {
+                        arrived = true
+                        atPlatform = false
+                        walking = false
+                        celebrating = nil
+                    }
                 }
                 .onChange(of: current) {
-                    withAnimation(animate ? .easeInOut : nil) {
+                    atPlatform = false
+                    walking = animate
+                    withAnimation(animate ? .easeInOut(duration: 0.72) : nil) {
                         scroll.scrollTo(current, anchor: current == 0 ? .bottom : .center)
                     }
                 }
             }
         }
+    }
+
+    private func traveler(scale: CGFloat) -> some View {
+        let pin = LessonMapLayout.pin(current)
+        let left = pin.x < 180
+        let x: CGFloat = atPlatform ? (arrived ? 314 : 458) : pin.x + (left ? 69 : -69)
+        let y: CGFloat = atPlatform ? 161 : pin.y + 10
+        let state: RiveCharacterState = atPlatform ? .riding :
+            (walking ? .walking : (celebrating != nil ? .celebrating : .happy))
+        return JourneyCharacter(role: .learner, state: state, moving: animate,
+                                size: 68 * scale, mirrored: !left)
+            .scaleEffect(atPlatform ? 0.74 : 1)
+            .mask(alignment: .top) {
+                Rectangle().frame(height: (atPlatform ? 39 : 68) * scale)
+            }
+            .position(x: x * scale, y: y * scale)
+            .animation(animate ? .easeInOut(duration: 0.72) : nil, value: current)
+            .task(id: walking ? current : nil) {
+                guard walking else { return }
+                try? await Task.sleep(for: .seconds(0.72))
+                guard !Task.isCancelled else { return }
+                walking = false
+            }
+            .task(id: celebrating) {
+                guard celebrating != nil else { return }
+                try? await Task.sleep(for: .seconds(2.4))
+                guard !Task.isCancelled else { return }
+                celebrating = nil
+            }
     }
 
     private func locked(_ index: Int) -> Bool {
@@ -226,6 +277,7 @@ struct LessonSelectionView: View {
         if unit.isFinished(progress) {
             dismiss()
         } else {
+            if moving { celebrating = current }
             selected = unit.nextLesson(progress)
         }
     }

@@ -5,6 +5,8 @@ import SwiftUI
 enum AdibasaTheme {
     // MARK: - Brand Palette (Adaptive Light & Dark from Assets.xcassets/BrandColors)
     static let brandBrown = Color("BrandColors/BrandBrown")
+    static let onAction = Color("BrandColors/OnAction")
+    static let secondaryInk = Color("BrandColors/SecondaryInk")
     static let brandGreen = Color("BrandColors/BrandGreen")
     static let brandGreenDark = Color("BrandColors/BrandGreenDark")
     static let surfaceCream = Color("BrandColors/SurfaceCream")
@@ -30,33 +32,11 @@ enum AdibasaTheme {
     ]
 
     // MARK: - Typography (Apple Native New York Serif + SF Pro)
-    static func displayTitle(_ size: CGFloat = 28) -> Font {
-        .system(size: size, weight: .bold, design: .serif)
-    }
-
-    static func heading(_ size: CGFloat = 20) -> Font {
-        .system(size: size, weight: .bold, design: .serif)
-    }
-
-    static func subheading(_ size: CGFloat = 17) -> Font {
-        .system(size: size, weight: .semibold, design: .rounded)
-    }
-
-    static func body(_ size: CGFloat = 16) -> Font {
-        .system(size: size, weight: .regular, design: .default)
-    }
-
-    static func bodyMedium(_ size: CGFloat = 15) -> Font {
-        .system(size: size, weight: .medium, design: .default)
-    }
-
-    static func caption(_ size: CGFloat = 13) -> Font {
-        .system(size: size, weight: .medium, design: .default)
-    }
-
-    static func label(_ size: CGFloat = 12) -> Font {
-        .system(size: size, weight: .semibold, design: .rounded)
-    }
+    static let displayTitle = Font.system(.title, design: .serif, weight: .bold)
+    static let heading = Font.system(.title2, design: .serif, weight: .bold)
+    static let word = Font.system(.headline, design: .serif, weight: .bold)
+    static let subheading = Font.system(.headline, design: .rounded)
+    static let label = Font.system(.caption, design: .rounded, weight: .semibold)
 
     // MARK: - Layout Tokens
     static let cardRadius: CGFloat = 22

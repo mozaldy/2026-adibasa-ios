@@ -7,102 +7,51 @@ struct KamusTabView: View {
     @State private var selectedFilter: DictionaryFilter = .all
     @State private var selectedEntry: DictionaryEntry?
 
-    private var filteredEntries: [DictionaryEntry] {
-        appState.dictionaryStore.filteredEntries(query: searchText, filter: selectedFilter)
-    }
-
-    private var wordOfTheDay: DictionaryEntry? {
-        appState.dictionaryStore.wordOfTheDay()
-    }
+    private var store: DictionaryStore { appState.dictionaryStore }
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
+        let entries = store.filteredEntries(query: searchText, filter: selectedFilter)
         NavigationStack {
-            ZStack {
-                AdibasaTheme.surfaceCream.ignoresSafeArea()
-
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 14) {
-                        if searchText.isEmpty && selectedFilter == .all, let wotd = wordOfTheDay {
-                            wordOfTheDayCard(wotd)
-                        }
-
-                        // Filter chips
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 8) {
-                                ForEach(DictionaryFilter.allCases) { filter in
-                                    let isSelected = selectedFilter == filter
-                                    Button {
-                                        Haptics.light()
-                                        selectedFilter = filter
-                                    } label: {
-                                        HStack(spacing: 5) {
-                                            Image(systemName: filter.icon)
-                                                .font(.system(size: 11.5, weight: .semibold))
-                                            Text(filter.rawValue)
-                                                .font(AdibasaTheme.label(13))
-                                        }
-                                        .foregroundStyle(isSelected ? .white : AdibasaTheme.brandBrown)
-                                        .padding(.horizontal, 13)
-                                        .padding(.vertical, 8)
-                                        .background(
-                                            Capsule(style: .continuous)
-                                                .fill(isSelected ? AdibasaTheme.brandGreen : AdibasaTheme.surfaceCard)
-                                        )
-                                        .overlay(
-                                            Capsule(style: .continuous)
-                                                .strokeBorder(AdibasaTheme.outlineTan.opacity(isSelected ? 0 : 0.4), lineWidth: 1)
-                                        )
-                                    }
-                                    .buttonStyle(.plain)
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 12) {
+                    if searchText.isEmpty && selectedFilter == .all, let word = store.wordOfTheDay() {
+                        AdibasaCard {
+                            VStack(alignment: .leading, spacing: 8) {
+                                Label("Kata hari ini", systemImage: "sun.max.fill")
+                                    .font(.subheadline.bold())
+                                    .foregroundStyle(AdibasaTheme.brandGreenDark)
+                                wordRow(word, featured: true)
+                                if !word.exampleSentence.isEmpty {
+                                    Text("“\(word.exampleSentence)”")
+                                        .font(.system(.body, design: .serif).italic())
+                                        .foregroundStyle(AdibasaTheme.secondaryInk)
                                 }
-                            }
-                            .padding(.vertical, 2)
-                        }
-
-                        // Result count
-                        Text("\(filteredEntries.count) entri kamus")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(AdibasaTheme.brandBrown.opacity(0.6))
-                            .padding(.horizontal, 4)
-
-                        if filteredEntries.isEmpty {
-                            AdibasaCard(padding: 24) {
-                                VStack(spacing: 8) {
-                                    Image(systemName: selectedFilter == .bookmarked ? "bookmark" : "magnifyingglass")
-                                        .font(.title2)
-                                        .foregroundStyle(AdibasaTheme.brandBrown.opacity(0.45))
-                                    Text(selectedFilter == .bookmarked
-                                         ? "Belum ada kata tersimpan. Ketuk ikon bookmark kanggo nyimpen kosakata favoritmu."
-                                         : "Ora nemu kata sing cocog karo \"\(searchText)\".")
-                                        .font(AdibasaTheme.bodyMedium(14))
-                                        .foregroundStyle(AdibasaTheme.brandBrown.opacity(0.7))
-                                        .multilineTextAlignment(.center)
-                                }
-                                .frame(maxWidth: .infinity)
-                            }
-                        } else {
-                            ForEach(filteredEntries) { entry in
-                                DictionaryRowCard(
-                                    entry: entry,
-                                    isBookmarked: appState.dictionaryStore.isBookmarked(entry),
-                                    onTap: {
-                                        Haptics.light()
-                                        selectedEntry = entry
-                                    },
-                                    onToggleBookmark: {
-                                        Haptics.light()
-                                        appState.dictionaryStore.toggleBookmark(entry)
-                                    }
-                                )
                             }
                         }
                     }
-                    .padding(16)
+
+                    filters
+                    if !store.isLoaded {
+                        ContentUnavailableView("Kamus belum tersedia", systemImage: "book.closed",
+                                               description: Text("Coba buka kembali Adibasa."))
+                    } else if entries.isEmpty {
+                        emptyResults
+                    } else {
+                        Text("\(entries.count) kata")
+                            .font(.subheadline)
+                            .foregroundStyle(AdibasaTheme.secondaryInk)
+                        ForEach(entries) { entry in
+                            wordRow(entry)
+                            Divider()
+                        }
+                    }
                 }
+                .padding(16)
             }
+            .background(AdibasaTheme.surfaceCream)
             .navigationTitle("Kamus")
-            .navigationBarTitleDisplayMode(.large)
-            .searchable(text: $searchText, prompt: "Cari kata Jawa utawa Indonesia...")
+            .searchable(text: $searchText, prompt: "Cari kata Jawa atau Indonesia")
             .sheet(item: $selectedEntry) { entry in
                 WordDetailSheet(entry: entry) { chosen in
                     selectedEntry = nil
@@ -114,95 +63,88 @@ struct KamusTabView: View {
         }
     }
 
-    private func wordOfTheDayCard(_ entry: DictionaryEntry) -> some View {
-        let bookmarked = appState.dictionaryStore.isBookmarked(entry)
-
-        return AdibasaCard(padding: 18) {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    AdibasaTagPill(text: "Tembung Dino Iki", icon: "sun.max.fill", tint: AdibasaTheme.gold)
-                    AdibasaTagPill(
-                        text: entry.registerBadge,
-                        tint: entry.isKrama ? AdibasaTheme.bronze : AdibasaTheme.brandGreen
-                    )
-                    Spacer()
-                    Button {
-                        Haptics.light()
-                        appState.dictionaryStore.toggleBookmark(entry)
-                    } label: {
-                        Image(systemName: bookmarked ? "bookmark.fill" : "bookmark")
-                            .foregroundStyle(bookmarked ? AdibasaTheme.gold : AdibasaTheme.brandBrown.opacity(0.55))
-                    }
-                    .buttonStyle(.plain)
-                }
-
-                Text(entry.word)
-                    .font(AdibasaTheme.displayTitle(28))
-                    .foregroundStyle(AdibasaTheme.brandBrown)
-
-                Text(entry.definition)
-                    .font(AdibasaTheme.bodyMedium(16))
-                    .foregroundStyle(AdibasaTheme.brandBrown.opacity(0.9))
-
-                if !entry.exampleSentence.isEmpty {
-                    Text("“\(entry.exampleSentence)”")
-                        .font(.system(size: 14, weight: .regular, design: .serif).italic())
-                        .foregroundStyle(AdibasaTheme.brandBrown.opacity(0.75))
-                }
-
+    private var filters: some View {
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout(spacing: 8))
+        return layout {
+            ForEach([DictionaryFilter.all, .bookmarked]) { filter in
+                let selected = selectedFilter == filter
                 Button {
-                    appState.practiceWordInNgobrol(entry)
+                    selectedFilter = filter
                 } label: {
-                    Label("Latih di Ngobrol", systemImage: "bubble.left.and.text.bubble.right.fill")
+                    HStack(spacing: 5) {
+                        if selected { Image(systemName: "checkmark") }
+                        Text(filter.rawValue)
+                    }
+                    .font(.subheadline.bold())
+                    .foregroundStyle(selected ? AdibasaTheme.onAction : AdibasaTheme.brandBrown)
+                    .padding(.horizontal, 14)
+                    .frame(minHeight: 44)
+                    .background(selected ? AdibasaTheme.brandGreen : AdibasaTheme.surfaceCard, in: Capsule())
                 }
-                .buttonStyle(AdibasaPrimaryButtonStyle())
-                .padding(.top, 4)
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(selected ? .isSelected : [])
+            }
+            if !typeSize.isAccessibilitySize { Spacer() }
+            Menu {
+                Picker("Filter", selection: $selectedFilter) {
+                    ForEach(DictionaryFilter.allCases) { filter in
+                        Label(filter.rawValue, systemImage: filter.icon).tag(filter)
+                    }
+                }
+            } label: {
+                let active = selectedFilter != .all && selectedFilter != .bookmarked
+                Label(active ? selectedFilter.rawValue : "Filter", systemImage: "line.3.horizontal.decrease")
+                    .font(.subheadline.bold())
+                    .frame(minHeight: 44)
             }
         }
     }
-}
 
-private struct DictionaryRowCard: View {
-    let entry: DictionaryEntry
-    let isBookmarked: Bool
-    let onTap: () -> Void
-    let onToggleBookmark: () -> Void
-
-    var body: some View {
-        Button(action: onTap) {
-            AdibasaCard(padding: 14, cornerRadius: 18) {
-                HStack(alignment: .top, spacing: 12) {
-                    VStack(alignment: .leading, spacing: 5) {
-                        HStack(spacing: 8) {
-                            Text(entry.word)
-                                .font(AdibasaTheme.heading(18))
-                                .foregroundStyle(AdibasaTheme.brandBrown)
-
-                            AdibasaTagPill(
-                                text: entry.registerBadge,
-                                tint: entry.isKrama ? AdibasaTheme.gold : AdibasaTheme.brandGreen
-                            )
-                        }
-
-                        Text(entry.definition)
-                            .font(AdibasaTheme.bodyMedium(14.5))
-                            .foregroundStyle(AdibasaTheme.brandBrown.opacity(0.82))
-                            .lineLimit(2)
-                            .multilineTextAlignment(.leading)
-                    }
-
-                    Spacer()
-
-                    Button(action: onToggleBookmark) {
-                        Image(systemName: isBookmarked ? "bookmark.fill" : "bookmark")
-                            .font(.body)
-                            .foregroundStyle(isBookmarked ? AdibasaTheme.gold : AdibasaTheme.brandBrown.opacity(0.4))
-                            .padding(4)
-                    }
-                    .buttonStyle(.plain)
-                }
+    private var emptyResults: some View {
+        VStack(spacing: 12) {
+            if selectedFilter == .bookmarked && store.bookmarkedWords.isEmpty {
+                Label("Belum ada kata tersimpan", systemImage: "bookmark")
+                Text("Ketuk penanda di samping kata untuk menyimpannya.")
+                    .font(.body)
+            } else {
+                Text(searchText.isEmpty ? "Belum ada hasil" : "Tidak ada hasil untuk “\(searchText)”")
+            }
+            if selectedFilter != .all {
+                Button("Cari di semua kata") { selectedFilter = .all }
+                    .buttonStyle(AdibasaSecondaryButtonStyle())
             }
         }
-        .buttonStyle(.plain)
+        .font(.headline)
+        .foregroundStyle(AdibasaTheme.brandBrown)
+        .multilineTextAlignment(.center)
+        .padding(.vertical, 24)
+        .frame(maxWidth: .infinity)
+    }
+
+    private func wordRow(_ entry: DictionaryEntry, featured: Bool = false) -> some View {
+        HStack(alignment: .top, spacing: 8) {
+            Button {
+                selectedEntry = entry
+            } label: {
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(entry.word)
+                        .font(featured ? AdibasaTheme.displayTitle : AdibasaTheme.word)
+                    let count = store.meanings(of: entry).count
+                    Text(count > 1 ? "\(entry.registerBadge) · \(count) arti" : entry.registerBadge)
+                        .font(.caption.bold())
+                        .foregroundStyle(AdibasaTheme.brandGreenDark)
+                    Text(entry.definition)
+                        .font(.body)
+                        .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
+                }
+                .multilineTextAlignment(.leading)
+                .foregroundStyle(AdibasaTheme.brandBrown)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            BookmarkButton(entry: entry)
+        }
     }
 }

@@ -3,6 +3,7 @@ import SwiftUI
 struct ProfilTabView: View {
     @Environment(AppState.self) private var appState
 
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var showingAuthSheet = false
     @State private var showingPassport = false
     @State private var showingDressUpSheet = false
@@ -25,7 +26,6 @@ struct ProfilTabView: View {
                             Label("Paspor belajar", systemImage: "book.closed.fill")
                         }
                         .buttonStyle(AdibasaPrimaryButtonStyle())
-                        mascotPickerCard
                         localAICard
                         accountSyncCard
                         preferencesCard
@@ -47,13 +47,13 @@ struct ProfilTabView: View {
                     appState.updateDisplayName(editedName)
                 }
             }
-            .alert("Keluar dari Akun Cloud?", isPresented: $showingSignOutAlert) {
+            .alert("Keluar dari akun?", isPresented: $showingSignOutAlert) {
                 Button("Batal", role: .cancel) {}
                 Button("Keluar", role: .destructive) {
                     appState.signOutToGuest()
                 }
             } message: {
-                Text("Progresmu ing perangkat iki tetep aman lan bisa diterusake minangka Tamu.")
+                Text("Progres belajar tetap tersimpan di iPhone ini. Kamu bisa melanjutkan sebagai tamu.")
             }
         }
     }
@@ -62,7 +62,7 @@ struct ProfilTabView: View {
 
     private var profileHeroCard: some View {
         AdibasaCard(padding: 18) {
-            HStack(spacing: 16) {
+            adaptiveRow {
                 Button {
                     Haptics.light()
                     showingDressUpSheet = true
@@ -84,7 +84,7 @@ struct ProfilTabView: View {
                 VStack(alignment: .leading, spacing: 5) {
                     HStack(spacing: 6) {
                         Text(user.displayName)
-                            .font(AdibasaTheme.displayTitle(22))
+                            .font(AdibasaTheme.heading)
                             .foregroundStyle(AdibasaTheme.brandBrown)
 
                         Button {
@@ -93,34 +93,39 @@ struct ProfilTabView: View {
                         } label: {
                             Image(systemName: "pencil.circle.fill")
                                 .foregroundStyle(AdibasaTheme.brandGreen)
+                                .frame(width: 44, height: 44)
+                                .accessibilityLabel("Ubah nama panggilan")
                         }
                         .buttonStyle(.plain)
                     }
 
-                    Text(user.personaCharacter.tagline)
-                        .font(AdibasaTheme.caption(13))
-                        .foregroundStyle(AdibasaTheme.brandBrown.opacity(0.7))
-
-                    AdibasaTagPill(
-                        text: appState.isSignedIn ? (user.email ?? "Tersinkronisasi") : "Mode Tamu (Lokal)",
-                        icon: appState.isSignedIn ? "icloud.fill" : "iphone",
-                        tint: appState.isSignedIn ? AdibasaTheme.brandGreenDark : AdibasaTheme.bronze
-                    )
+                    Text(appState.isSignedIn ? (user.email ?? "Akun Adibasa") : "Tamu")
+                        .foregroundStyle(AdibasaTheme.secondaryInk)
+                        .font(.subheadline)
+                    Button("Ubah karakter") { showingDressUpSheet = true }
+                        .font(.headline)
+                        .frame(minHeight: 44)
                 }
-                Spacer()
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
+    }
+
+    private var adaptiveRow: AnyLayout {
+        typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+            : AnyLayout(HStackLayout(spacing: 14))
     }
 
     // MARK: - Stats Grid
 
     private var statsGrid: some View {
         let p = user.progress
-        return LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
-            statTile(title: "Streak Harian", value: "\(p.currentStreak) hari", icon: "flame.fill", tint: .orange)
-            statTile(title: "Rekor Streak", value: "\(p.highestStreak) hari", icon: "trophy.fill", tint: AdibasaTheme.gold)
-            statTile(title: "Total Bintang", value: "\(p.totalStars)", icon: "star.fill", tint: AdibasaTheme.gold)
-            statTile(title: "Kosakata", value: "\(p.learnedWords.count) kata", icon: "book.closed.fill", tint: AdibasaTheme.brandGreen)
+        return LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: typeSize.isAccessibilitySize ? 1 : 2), spacing: 12) {
+            statTile(title: "Hari berturut-turut", value: "\(p.currentStreak) hari", icon: "flame.fill", tint: .orange)
+            statTile(title: "Rekor harian", value: "\(p.highestStreak) hari", icon: "trophy.fill", tint: AdibasaTheme.gold)
+            statTile(title: "Total bintang", value: "\(p.totalStars)", icon: "star.fill", tint: AdibasaTheme.gold)
+            statTile(title: "Kata yang dilatih", value: "\(p.learnedWords.count) kata", icon: "book.closed.fill", tint: AdibasaTheme.brandGreen)
         }
     }
 
@@ -131,81 +136,13 @@ struct ProfilTabView: View {
                     .font(.title3)
                     .foregroundStyle(tint)
                 Text(value)
-                    .font(AdibasaTheme.heading(20))
+                    .font(AdibasaTheme.heading)
                     .foregroundStyle(AdibasaTheme.brandBrown)
                 Text(title)
                     .font(.caption)
-                    .foregroundStyle(AdibasaTheme.brandBrown.opacity(0.68))
+                    .foregroundStyle(AdibasaTheme.secondaryInk)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-        }
-    }
-
-    // MARK: - Mascot Picker & Dress-Up Studio (Adi / Rasonk / King)
-
-    private var mascotPickerCard: some View {
-        AdibasaCard(padding: 16) {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack {
-                    Text("Karakter & Baju")
-                        .font(AdibasaTheme.subheading(16))
-                        .foregroundStyle(AdibasaTheme.brandBrown)
-                    Spacer()
-                    Button {
-                        Haptics.light()
-                        showingDressUpSheet = true
-                    } label: {
-                        AdibasaTagPill(
-                            text: "Ganti Baju",
-                            icon: "tshirt.fill",
-                            tint: AdibasaTheme.brandGreen
-                        )
-                    }
-                    .buttonStyle(.plain)
-                }
-
-                HStack(spacing: 10) {
-                    ForEach(PersonaCharacter.allCases) { mascot in
-                        let isSelected = user.personaCharacter == mascot
-                        Button {
-                            Haptics.medium()
-                            appState.updateMascot(mascot)
-                        } label: {
-                            VStack(spacing: 6) {
-                                RiveMascotView(
-                                    character: mascot,
-                                    outfit: user.mascotOutfit,
-                                    state: isSelected ? .happy : .idle,
-                                    framing: .fullBody
-                                )
-                                .frame(width: 74, height: 74)
-                                Text(mascot.displayName)
-                                    .font(AdibasaTheme.label(13))
-                                    .foregroundStyle(AdibasaTheme.brandBrown)
-                            }
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 12)
-                            .background(
-                                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                    .fill(isSelected ? AdibasaTheme.brandGreen.opacity(0.15) : AdibasaTheme.surfaceCream.opacity(0.6))
-                            )
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                    .strokeBorder(isSelected ? AdibasaTheme.brandGreen : .clear, lineWidth: 2)
-                            )
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-
-                Button {
-                    Haptics.light()
-                    showingDressUpSheet = true
-                } label: {
-                    Label("Ganti Karakter & Baju", systemImage: "sparkles")
-                }
-                .buttonStyle(AdibasaSecondaryButtonStyle())
-            }
         }
     }
 
@@ -217,29 +154,24 @@ struct ProfilTabView: View {
         } label: {
             AdibasaCard(padding: 16) {
                 HStack(spacing: 14) {
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .fill(AdibasaTheme.brandGreen.gradient)
-                            .frame(width: 48, height: 48)
-                        Image(systemName: "cpu.fill")
-                            .font(.title3)
-                            .foregroundStyle(.white)
-                    }
+                    Image(systemName: "bubble.left.and.text.bubble.right.fill")
+                        .font(.title2)
+                        .foregroundStyle(AdibasaTheme.brandGreenDark)
 
                     VStack(alignment: .leading, spacing: 3) {
-                        Text("Asisten AI Offline")
-                            .font(AdibasaTheme.subheading(15.5))
+                        Text("Pengaturan obrolan")
+                            .font(AdibasaTheme.subheading)
                             .foregroundStyle(AdibasaTheme.brandBrown)
                         Text(modelStatusSubtitle)
                             .font(.caption)
-                            .foregroundStyle(AdibasaTheme.brandBrown.opacity(0.7))
+                            .foregroundStyle(AdibasaTheme.secondaryInk)
                     }
 
                     Spacer()
 
                     Image(systemName: "chevron.right")
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(AdibasaTheme.brandBrown.opacity(0.45))
+                        .foregroundStyle(AdibasaTheme.secondaryInk)
                 }
             }
         }
@@ -248,18 +180,18 @@ struct ProfilTabView: View {
 
     private var modelStatusSubtitle: String {
         switch appState.modelManager.state {
-        case .ready(_, let source):
-            return "Terpasang (\(AdibasaModelSpec.formattedSize)) • \(source.rawValue)"
+        case .ready:
+            return "Siap untuk ngobrol tanpa internet"
         case .downloading(let progress, _, _):
             return "Mengunduh \(Int(progress * 100))%..."
         case .paused(let progress, _, _):
             return "Unduhan dijeda (\(Int(progress * 100))%)"
         case .verifying(let progress):
-            return "Memeriksa file unduhan (\(Int(progress * 100))%)..."
+            return "Menyiapkan obrolan (\(Int(progress * 100))%)..."
         case .notInstalled:
-            return "Belum diunduh • Kelola penyimpanan & gaya obrolan"
+            return "Unduh untuk ngobrol tanpa internet"
         case .failed:
-            return "Unduhan gagal • Ketuk untuk coba lagi"
+            return "Unduhan terhenti. Coba lagi."
         }
     }
 
@@ -269,8 +201,8 @@ struct ProfilTabView: View {
         AdibasaCard(padding: 16) {
             VStack(alignment: .leading, spacing: 12) {
                 HStack {
-                    Label("Sinkronisasi Cloud (Opsional)", systemImage: "icloud.and.arrow.up")
-                        .font(AdibasaTheme.subheading(15.5))
+                    Label("Cadangan progres", systemImage: "icloud.and.arrow.up")
+                        .font(AdibasaTheme.subheading)
                         .foregroundStyle(AdibasaTheme.brandBrown)
                     Spacer()
                     if appState.isSyncingAccount {
@@ -279,11 +211,18 @@ struct ProfilTabView: View {
                 }
 
                 if appState.isSignedIn {
-                    Text("Akun tersambung dengan \(user.email ?? "Apple ID"). Progres belajar otomatis dicadangkan.")
-                        .font(.caption)
-                        .foregroundStyle(AdibasaTheme.brandBrown.opacity(0.75))
+                    if appState.isSyncingAccount {
+                        Text("Menyinkronkan progres…")
+                    } else if appState.syncErrorMessage != nil {
+                        Label("Progres belum tersinkron. Coba lagi.", systemImage: "exclamationmark.circle")
+                            .foregroundStyle(AdibasaTheme.destructiveText)
+                    } else {
+                        Text("Akun terhubung. Kamu bisa menyinkronkan progres di perangkat lain.")
+                            .font(.subheadline)
+                            .foregroundStyle(AdibasaTheme.secondaryInk)
+                    }
 
-                    HStack(spacing: 10) {
+                    adaptiveRow {
                         Button("Sinkronkan") {
                             Task { await appState.syncSignedInUser() }
                         }
@@ -294,15 +233,16 @@ struct ProfilTabView: View {
                         }
                         .buttonStyle(AdibasaSecondaryButtonStyle())
                     }
+                    .disabled(appState.isSyncingAccount)
                 } else {
-                    Text("Adibasa bisa dipakai penuh tanpa login. Masuk dengan Apple atau Email hanya jika ingin menyinkronkan progres ke perangkat lain.")
+                    Text("Progres tersimpan di iPhone ini. Masuk untuk melanjutkan belajar di perangkat lain.")
                         .font(.caption)
-                        .foregroundStyle(AdibasaTheme.brandBrown.opacity(0.75))
+                        .foregroundStyle(AdibasaTheme.secondaryInk)
 
                     Button {
                         showingAuthSheet = true
                     } label: {
-                        Label("Masuk / Daftar Akun", systemImage: "person.badge.key.fill")
+                        Label("Masuk atau daftar", systemImage: "person.badge.key.fill")
                     }
                     .buttonStyle(AdibasaSecondaryButtonStyle())
                 }
@@ -320,7 +260,7 @@ struct ProfilTabView: View {
                     set: { appState.soundManager.isMuted = !$0 }
                 )) {
                     Label("Efek Suara Pelajaran", systemImage: "speaker.wave.2.fill")
-                        .font(AdibasaTheme.bodyMedium(15))
+                        .font(.body.weight(.medium))
                         .foregroundStyle(AdibasaTheme.brandBrown)
                 }
                 .tint(AdibasaTheme.brandGreen)
@@ -329,12 +269,12 @@ struct ProfilTabView: View {
 
                 HStack {
                     Text("Versi Aplikasi")
-                        .font(AdibasaTheme.caption(13.5))
-                        .foregroundStyle(AdibasaTheme.brandBrown.opacity(0.7))
+                        .font(.subheadline)
+                        .foregroundStyle(AdibasaTheme.secondaryInk)
                     Spacer()
                     Text("Versi \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "2.0")")
                         .font(.caption.monospacedDigit())
-                        .foregroundStyle(AdibasaTheme.brandBrown.opacity(0.65))
+                        .foregroundStyle(AdibasaTheme.secondaryInk)
                 }
             }
         }

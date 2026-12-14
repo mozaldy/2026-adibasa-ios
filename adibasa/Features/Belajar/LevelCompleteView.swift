@@ -4,6 +4,8 @@ import SwiftUI
 struct LevelCompleteView: View {
     @Environment(AppState.self) private var appState
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     let lessonTitle: String
     let earnedStars: Int
     let starsDelta: Int
@@ -35,11 +37,11 @@ struct LevelCompleteView: View {
 
                 VStack(spacing: 6) {
                     Text("Pelajaran Rampung!")
-                        .font(AdibasaTheme.displayTitle(28))
+                        .font(AdibasaTheme.displayTitle)
                         .foregroundStyle(AdibasaTheme.brandBrown)
                     Text(lessonTitle)
-                        .font(AdibasaTheme.bodyMedium(15))
-                        .foregroundStyle(AdibasaTheme.brandBrown.opacity(0.7))
+                        .font(.body.weight(.medium))
+                        .foregroundStyle(AdibasaTheme.secondaryInk)
                 }
 
                 // Star showcase
@@ -55,25 +57,25 @@ struct LevelCompleteView: View {
 
                 AdibasaCard(padding: 16) {
                     VStack(spacing: 12) {
-                        statRow(icon: "checkmark.seal.fill", label: "Akurasi", value: "\(accuracyPercent)% (\(correctCount)/\(totalCount))", tint: AdibasaTheme.brandGreen)
+                        statRow(icon: "checkmark.seal.fill", label: "Akurasi", value: "\(accuracyPercent)% (\(correctCount)/\(totalCount))")
                         Divider()
-                        statRow(icon: "star.fill", label: "Tambahan Bintang", value: starsDelta > 0 ? "+\(starsDelta) bintang baru" : "Skor terbaik tetap terjaga", tint: AdibasaTheme.gold)
+                        statRow(icon: "star.fill", label: "Tambahan Bintang", value: starsDelta > 0 ? "+\(starsDelta) bintang baru" : "Skor terbaik tetap terjaga")
                         Divider()
-                        statRow(icon: "flame.fill", label: "Streak Harian", value: "\(currentStreak) hari", tint: .orange)
+                        statRow(icon: "flame.fill", label: "Hari berturut-turut", value: "\(currentStreak) hari")
                         Divider()
-                        statRow(icon: "clock.fill", label: "Durasi", value: "\(durationSeconds) detik", tint: AdibasaTheme.brandGreenDark)
+                        statRow(icon: "clock.fill", label: "Durasi", value: "\(durationSeconds) detik")
                     }
                 }
 
                 if !learnedWords.isEmpty {
                     AdibasaCard(padding: 16) {
                         VStack(alignment: .leading, spacing: 10) {
-                            Text("Kosakata Baru Dipelajari")
-                                .font(AdibasaTheme.subheading(15))
+                            Text("Kata baru yang dilatih")
+                                .font(AdibasaTheme.subheading)
                                 .foregroundStyle(AdibasaTheme.brandBrown)
-                            HStack(spacing: 8) {
+                            LazyVGrid(columns: [GridItem(.adaptive(minimum: 128))], alignment: .leading) {
                                 ForEach(learnedWords, id: \.self) { word in
-                                    AdibasaTagPill(text: word, icon: "book.fill", tint: AdibasaTheme.brandGreen)
+                                    AdibasaTagPill(text: word, icon: "book.fill")
                                 }
                             }
                         }
@@ -81,7 +83,7 @@ struct LevelCompleteView: View {
                     }
                 }
 
-                Button("Kembali ke Peta Belajar", action: onFinish)
+                Button("Selesai", action: onFinish)
                     .buttonStyle(AdibasaPrimaryButtonStyle())
                     .padding(.top, 8)
             }
@@ -99,19 +101,19 @@ struct LevelCompleteView: View {
         }
         .onAppear {
             Haptics.success()
-            confettiCounter += 1
+            if !reduceMotion { confettiCounter += 1 }
         }
     }
 
-    private func statRow(icon: String, label: String, value: String, tint: Color) -> some View {
-        HStack {
+    private func statRow(icon: String, label: String, value: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
             Label(label, systemImage: icon)
-                .font(AdibasaTheme.bodyMedium(15))
-                .foregroundStyle(AdibasaTheme.brandBrown)
-            Spacer()
+                .font(.subheadline)
+                .foregroundStyle(AdibasaTheme.secondaryInk)
+                .frame(maxWidth: .infinity, alignment: .leading)
             Text(value)
-                .font(AdibasaTheme.subheading(14.5))
-                .foregroundStyle(tint)
+                .font(AdibasaTheme.subheading)
+                .foregroundStyle(AdibasaTheme.brandBrown)
         }
     }
 }

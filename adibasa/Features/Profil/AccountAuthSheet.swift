@@ -30,13 +30,13 @@ struct AccountAuthSheet: View {
                                 .scaledToFit()
                                 .frame(height: 60)
 
-                            Text(isSignUpMode ? "Buat Akun Adibasa" : "Masuk ke Akun Cloud")
-                                .font(AdibasaTheme.displayTitle(24))
+                            Text(isSignUpMode ? "Buat Akun Adibasa" : "Masuk ke Adibasa")
+                                .font(AdibasaTheme.heading)
                                 .foregroundStyle(AdibasaTheme.brandBrown)
 
-                            Text("Opsional — untuk mencadangkan bintang, streak, lan progres pelajaranmu.")
-                                .font(AdibasaTheme.caption(13.5))
-                                .foregroundStyle(AdibasaTheme.brandBrown.opacity(0.72))
+                            Text("Simpan progres belajar agar bisa dilanjutkan di perangkat lain.")
+                                .font(.subheadline)
+                                .foregroundStyle(AdibasaTheme.secondaryInk)
                                 .multilineTextAlignment(.center)
                         }
                         .padding(.top, 8)
@@ -58,19 +58,21 @@ struct AccountAuthSheet: View {
                             Rectangle().fill(AdibasaTheme.outlineTan.opacity(0.4)).frame(height: 1)
                             Text("atau dengan email")
                                 .font(.caption)
-                                .foregroundStyle(AdibasaTheme.brandBrown.opacity(0.6))
+                                .foregroundStyle(AdibasaTheme.secondaryInk)
                             Rectangle().fill(AdibasaTheme.outlineTan.opacity(0.4)).frame(height: 1)
                         }
 
                         AdibasaCard(padding: 16) {
-                            VStack(spacing: 12) {
+                            VStack(alignment: .leading, spacing: 12) {
                                 if isSignUpMode {
+                                    Text("Nama panggilan (opsional)").font(.subheadline.bold())
                                     TextField("Nama panggilan", text: $displayName)
                                         .textContentType(.name)
                                         .padding(12)
                                         .background(RoundedRectangle(cornerRadius: 12).fill(AdibasaTheme.surfaceCream.opacity(0.7)))
                                 }
 
+                                Text("Email").font(.subheadline.bold())
                                 TextField("Email", text: $email)
                                     .textContentType(.emailAddress)
                                     .keyboardType(.emailAddress)
@@ -79,10 +81,15 @@ struct AccountAuthSheet: View {
                                     .padding(12)
                                     .background(RoundedRectangle(cornerRadius: 12).fill(AdibasaTheme.surfaceCream.opacity(0.7)))
 
+                                Text("Kata sandi").font(.subheadline.bold())
                                 SecureField("Kata sandi", text: $password)
                                     .textContentType(isSignUpMode ? .newPassword : .password)
                                     .padding(12)
                                     .background(RoundedRectangle(cornerRadius: 12).fill(AdibasaTheme.surfaceCream.opacity(0.7)))
+
+                                if isSignUpMode {
+                                    Text("Gunakan minimal 6 karakter.").font(.subheadline)
+                                }
 
                                 if let errorMessage {
                                     Text(errorMessage)
@@ -102,17 +109,17 @@ struct AccountAuthSheet: View {
                                     Task { await submitEmailAuth() }
                                 } label: {
                                     if isLoading {
-                                        ProgressView().tint(.white)
+                                        ProgressView().tint(AdibasaTheme.onAction)
                                     } else {
                                         Text(isSignUpMode ? "Daftar" : "Masuk")
                                     }
                                 }
                                 .buttonStyle(AdibasaPrimaryButtonStyle())
-                                .disabled(isLoading || email.isEmpty || password.count < 6)
+                                .disabled(isLoading || email.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || password.isEmpty || (isSignUpMode && password.count < 6))
                             }
                         }
 
-                        HStack {
+                        VStack(spacing: 16) {
                             Button(isSignUpMode ? "Sudah punya akun? Masuk" : "Belum punya akun? Daftar") {
                                 isSignUpMode.toggle()
                                 errorMessage = nil
@@ -121,13 +128,12 @@ struct AccountAuthSheet: View {
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(AdibasaTheme.brandGreenDark)
 
-                            if !isSignUpMode && !email.isEmpty {
-                                Spacer()
+                            if !isSignUpMode {
                                 Button("Lupa sandi?") {
                                     Task { await sendReset() }
                                 }
                                 .font(.caption.weight(.semibold))
-                                .foregroundStyle(AdibasaTheme.brandBrown.opacity(0.75))
+                                .foregroundStyle(AdibasaTheme.secondaryInk)
                             }
                         }
                     }
@@ -173,6 +179,12 @@ struct AccountAuthSheet: View {
     }
 
     private func sendReset() async {
+        errorMessage = nil
+        infoMessage = nil
+        guard !email.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            errorMessage = "Masukkan email untuk menerima tautan pengaturan ulang kata sandi."
+            return
+        }
         do {
             try await appState.authService.sendPasswordReset(email: email.trimmingCharacters(in: .whitespacesAndNewlines))
             infoMessage = "Link reset kata sandi dikirim ke emailmu."
@@ -184,7 +196,8 @@ struct AccountAuthSheet: View {
     private func handleAppleSignIn(_ result: Result<ASAuthorization, Error>) {
         switch result {
         case .failure(let error):
-            errorMessage = error.localizedDescription
+            if (error as? ASAuthorizationError)?.code == .canceled { return }
+            errorMessage = "Belum bisa masuk dengan Apple. Silakan coba lagi."
         case .success(let auth):
             guard let credential = auth.credential as? ASAuthorizationAppleIDCredential,
                   let nonce = currentNonce,

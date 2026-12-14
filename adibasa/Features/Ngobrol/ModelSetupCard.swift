@@ -1,119 +1,67 @@
 import SwiftUI
 
+/// One download flow for both the welcome screen and chat settings.
 struct ModelSetupCard: View {
     @Environment(AppState.self) private var appState
-    let onOpenDetails: () -> Void
+    @State private var confirmingCancel = false
+
+    private var manager: ModelManager { appState.modelManager }
 
     var body: some View {
-        AdibasaCard(padding: 16) {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack(spacing: 12) {
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .fill(AdibasaTheme.brandGreen.opacity(0.15))
-                            .frame(width: 44, height: 44)
-                        Image(systemName: "cpu.fill")
-                            .font(.title3)
-                            .foregroundStyle(AdibasaTheme.brandGreen)
-                    }
-
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(AdibasaModelSpec.displayName)
-                            .font(AdibasaTheme.subheading(16))
-                            .foregroundStyle(AdibasaTheme.brandBrown)
-                        Text("Ngobrol offline bahasa Jawa (\(AdibasaModelSpec.formattedSize)) • 100% privat")
-                            .font(.caption)
-                            .foregroundStyle(AdibasaTheme.brandBrown.opacity(0.7))
-                    }
-                    Spacer()
-                }
-
-                switch appState.modelManager.state {
+        AdibasaCard(padding: 20) {
+            VStack(alignment: .leading, spacing: 14) {
+                Text("Ngobrol tanpa internet")
+                    .font(AdibasaTheme.heading)
+                    .foregroundStyle(AdibasaTheme.brandBrown)
+                switch manager.state {
                 case .notInstalled:
-                    HStack(spacing: 10) {
-                        Button {
-                            Haptics.medium()
-                            appState.modelManager.startDownload()
-                        } label: {
-                            Label("Unduh Asisten AI (\(AdibasaModelSpec.formattedSize))", systemImage: "arrow.down.circle.fill")
-                        }
-                        .buttonStyle(AdibasaPrimaryButtonStyle())
-
-                        Button {
-                            onOpenDetails()
-                        } label: {
-                            Image(systemName: "slider.horizontal.3")
-                                .font(.body.weight(.semibold))
-                                .foregroundStyle(AdibasaTheme.brandBrown)
-                                .frame(width: 48, height: 48)
-                                .background(
-                                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                        .fill(AdibasaTheme.surfaceCream)
-                                )
-                        }
-                        .buttonStyle(.plain)
+                    Text("Unduh sekali untuk berlatih bahasa Jawa bersama teman AI. Obrolan diproses di iPhone ini.")
+                        .foregroundStyle(AdibasaTheme.secondaryInk)
+                    Button {
+                        manager.startDownload()
+                    } label: {
+                        Label("Unduh (\(AdibasaModelSpec.formattedSize))", systemImage: "arrow.down.circle")
                     }
-
-                case .downloading(let progress, let written, let total):
-                    VStack(alignment: .leading, spacing: 8) {
-                        ProgressView(value: progress)
-                            .tint(AdibasaTheme.brandGreen)
-                        HStack {
-                            Text("\(ByteCountFormatter.string(fromByteCount: written, countStyle: .file)) / \(ByteCountFormatter.string(fromByteCount: total, countStyle: .file))")
-                                .font(.caption.monospacedDigit())
-                                .foregroundStyle(AdibasaTheme.brandBrown.opacity(0.75))
-                            Spacer()
-                            Button("Jeda") {
-                                appState.modelManager.pauseDownload()
-                            }
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(AdibasaTheme.brandBrown)
-                        }
-                    }
-
-                case .paused(let progress, let written, let total):
-                    VStack(alignment: .leading, spacing: 8) {
-                        ProgressView(value: progress)
-                            .tint(AdibasaTheme.bronze)
-                        HStack {
-                            Text("Dijeda • \(ByteCountFormatter.string(fromByteCount: written, countStyle: .file)) / \(ByteCountFormatter.string(fromByteCount: total, countStyle: .file))")
-                                .font(.caption.monospacedDigit())
-                                .foregroundStyle(AdibasaTheme.brandBrown.opacity(0.75))
-                            Spacer()
-                            Button("Lanjutkan") {
-                                appState.modelManager.startDownload()
-                            }
-                            .font(.caption.weight(.bold))
-                            .foregroundStyle(AdibasaTheme.brandGreen)
-                        }
-                    }
-
+                    .buttonStyle(AdibasaPrimaryButtonStyle())
+                case .downloading(let progress, _, _):
+                    downloadProgress(progress, paused: false)
+                case .paused(let progress, _, _):
+                    downloadProgress(progress, paused: true)
                 case .verifying(let progress):
-                    VStack(alignment: .leading, spacing: 6) {
-                        ProgressView(value: progress)
-                            .tint(AdibasaTheme.brandGreenDark)
-                        Text("Memeriksa file unduhan (\(Int(progress * 100))%)...")
-                            .font(.caption)
-                            .foregroundStyle(AdibasaTheme.brandGreenDark)
-                    }
-
+                    ProgressView("Menyiapkan obrolan…", value: progress)
                 case .failed(let message):
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(message)
-                            .font(.caption)
-                            .foregroundStyle(AdibasaTheme.destructiveText)
-                        Button {
-                            appState.modelManager.startDownload()
-                        } label: {
-                            Label("Coba Unduh Lagi", systemImage: "arrow.clockwise")
-                        }
-                        .buttonStyle(AdibasaPrimaryButtonStyle())
+                    Label(message, systemImage: "exclamationmark.circle")
+                        .foregroundStyle(AdibasaTheme.destructiveText)
+                    Button(manager.canResume ? "Lanjutkan unduhan" : "Coba lagi") {
+                        manager.startDownload()
                     }
-
+                    .buttonStyle(AdibasaPrimaryButtonStyle())
                 case .ready:
-                    EmptyView()
+                    Label("Siap digunakan", systemImage: "checkmark.circle.fill")
+                        .foregroundStyle(AdibasaTheme.brandGreenDark)
                 }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .foregroundStyle(AdibasaTheme.brandBrown)
+        }
+        .alert("Batalkan unduhan?", isPresented: $confirmingCancel) {
+            Button("Kembali", role: .cancel) {}
+            Button("Batalkan unduhan", role: .destructive) { manager.cancelDownload() }
+        } message: {
+            Text("Jika dibatalkan, kamu harus mengunduh lagi dari awal.")
+        }
+    }
+
+    private func downloadProgress(_ progress: Double, paused: Bool) -> some View {
+        let status = paused ? "Unduhan dijeda" : "Mengunduh"
+        return VStack(spacing: 12) {
+            ProgressView("\(status) · \(Int(progress * 100))%", value: progress)
+            Button(paused ? "Lanjutkan unduhan" : "Jeda") {
+                if paused { manager.startDownload() } else { manager.pauseDownload() }
+            }
+            .buttonStyle(AdibasaSecondaryButtonStyle())
+            Button("Batalkan unduhan", role: .destructive) { confirmingCancel = true }
+                .frame(minHeight: 44)
         }
     }
 }

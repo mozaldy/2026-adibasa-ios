@@ -13,6 +13,7 @@ struct MascotDressUpSheet: View {
         var id: String { rawValue }
     }
 
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var selectedCategory: Category = .karakter
     @State private var draftCharacter: PersonaCharacter = .adi
     @State private var draftOutfit: MascotOutfit = .default
@@ -25,12 +26,21 @@ struct MascotDressUpSheet: View {
             ZStack {
                 AdibasaTheme.surfaceCream.ignoresSafeArea()
 
-                VStack(spacing: 0) {
+                ScrollView {
                     // Live interactive mascot stage
                     mascotStage
                         .padding(.horizontal, 16)
                         .padding(.top, 8)
                         .padding(.bottom, 12)
+
+                    Button {
+                        Haptics.light()
+                        randomizeOutfit()
+                    } label: {
+                        Label("Acak", systemImage: "dice")
+                    }
+                    .buttonStyle(.bordered)
+                    .padding(.bottom, 8)
 
                     // Segmented Category Picker
                     Picker("Kategori", selection: $selectedCategory) {
@@ -43,36 +53,27 @@ struct MascotDressUpSheet: View {
                     .padding(.bottom, 12)
 
                     // Category Controls
-                    ScrollView {
-                        VStack(spacing: 16) {
-                            switch selectedCategory {
-                            case .karakter:
-                                karakterSection
-                            case .baju:
-                                bajuSection
-                            case .celana:
-                                celanaSection
-                            case .sepatu:
-                                sepatuSection
-                            }
+                    VStack(spacing: 16) {
+                        switch selectedCategory {
+                        case .karakter:
+                            karakterSection
+                        case .baju:
+                            bajuSection
+                        case .celana:
+                            celanaSection
+                        case .sepatu:
+                            sepatuSection
                         }
-                        .padding(.horizontal, 16)
-                        .padding(.bottom, 24)
                     }
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 24)
                 }
             }
-            .navigationTitle("Ganti Karakter & Baju")
+            .navigationTitle("Ubah karakter")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button {
-                        Haptics.light()
-                        randomizeOutfit()
-                    } label: {
-                        Label("Acak", systemImage: "dice")
-                            .font(.subheadline.weight(.semibold))
-                    }
-                    .foregroundStyle(AdibasaTheme.brandBrown)
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Batal") { dismiss() }
                 }
 
                 ToolbarItem(placement: .topBarTrailing) {
@@ -131,7 +132,7 @@ struct MascotDressUpSheet: View {
 
                 HStack(spacing: 8) {
                     Text(draftCharacter.displayName)
-                        .font(AdibasaTheme.heading(18))
+                        .font(AdibasaTheme.word)
                         .foregroundStyle(AdibasaTheme.brandBrown)
 
                     AdibasaTagPill(
@@ -141,9 +142,9 @@ struct MascotDressUpSheet: View {
                     )
                 }
 
-                Text("Ketuk maskot kanggo ndeleng ekspresine")
+                Text("Ketuk karakter untuk melihat ekspresinya")
                     .font(.caption2)
-                    .foregroundStyle(AdibasaTheme.brandBrown.opacity(0.55))
+                    .foregroundStyle(AdibasaTheme.secondaryInk)
             }
         }
     }
@@ -175,11 +176,11 @@ struct MascotDressUpSheet: View {
 
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(mascot.displayName)
-                                    .font(AdibasaTheme.heading(18))
+                                    .font(AdibasaTheme.word)
                                     .foregroundStyle(AdibasaTheme.brandBrown)
                                 Text(mascot.tagline)
-                                    .font(AdibasaTheme.caption(13.5))
-                                    .foregroundStyle(AdibasaTheme.brandBrown.opacity(0.72))
+                                    .font(.subheadline)
+                                    .foregroundStyle(AdibasaTheme.secondaryInk)
                             }
 
                             Spacer()
@@ -286,18 +287,18 @@ struct MascotDressUpSheet: View {
         AdibasaCard(padding: 16) {
             VStack(alignment: .leading, spacing: 12) {
                 Text(title)
-                    .font(AdibasaTheme.subheading(15.5))
+                    .font(AdibasaTheme.subheading)
                     .foregroundStyle(AdibasaTheme.brandBrown)
 
-                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: typeSize.isAccessibilitySize ? 1 : 2), spacing: 10) {
                     ForEach(items) { item in
                         let isSelected = item == selected
                         Button {
                             onSelect(item)
                         } label: {
                             Text(item[keyPath: label])
-                                .font(AdibasaTheme.bodyMedium(14))
-                                .foregroundStyle(isSelected ? .white : AdibasaTheme.brandBrown)
+                                .font(.subheadline.weight(.medium))
+                                .foregroundStyle(isSelected ? AdibasaTheme.onAction : AdibasaTheme.brandBrown)
                                 .frame(maxWidth: .infinity)
                                 .padding(.vertical, 12)
                                 .padding(.horizontal, 10)
@@ -307,6 +308,7 @@ struct MascotDressUpSheet: View {
                                 )
                         }
                         .buttonStyle(.plain)
+                        .accessibilityAddTraits(isSelected ? .isSelected : [])
                     }
                 }
             }
@@ -322,7 +324,7 @@ struct MascotDressUpSheet: View {
             VStack(alignment: .leading, spacing: 12) {
                 HStack {
                     Text(title)
-                        .font(AdibasaTheme.subheading(15.5))
+                        .font(AdibasaTheme.subheading)
                         .foregroundStyle(AdibasaTheme.brandBrown)
                     Spacer()
                     ColorPicker(
@@ -361,11 +363,12 @@ struct MascotDressUpSheet: View {
                                 }
                                 Text(swatch.name)
                                     .font(.caption2.weight(isSelected ? .bold : .medium))
-                                    .foregroundStyle(AdibasaTheme.brandBrown.opacity(isSelected ? 1.0 : 0.72))
+                                    .foregroundStyle(isSelected ? AdibasaTheme.brandBrown : AdibasaTheme.secondaryInk)
                             }
                             .frame(maxWidth: .infinity)
                         }
                         .buttonStyle(.plain)
+                        .accessibilityAddTraits(isSelected ? .isSelected : [])
                     }
                 }
             }

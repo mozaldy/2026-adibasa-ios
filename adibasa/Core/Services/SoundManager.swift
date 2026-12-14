@@ -1,11 +1,15 @@
 import AVFoundation
 import Foundation
+import Observation
 
 /// Plays lesson feedback audio (`benar.mp3`, `salah.mp3`) without interrupting background audio.
+@Observable
 final class SoundManager {
     private var correctPlayer: AVAudioPlayer?
     private var wrongPlayer: AVAudioPlayer?
-    var isMuted: Bool = false
+    var isMuted = UserDefaults.standard.bool(forKey: "lesson.soundMuted") {
+        didSet { UserDefaults.standard.set(isMuted, forKey: "lesson.soundMuted") }
+    }
 
     init() {
         configureAudioSession()

@@ -262,7 +262,7 @@ nonisolated enum OfflineStarterCurriculum {
                             id: "1/1/1-1",
                             order: 1,
                             question: "Piye kabare, Rek?",
-                            instruction: "Pilih arti sing paling trep ing basa Indonesia",
+                            instruction: "Pilih arti yang paling tepat dalam bahasa Indonesia.",
                             type: .multipleChoice,
                             wordToLearn: "piye",
                             payload: .multipleChoice(options: [
@@ -276,7 +276,7 @@ nonisolated enum OfflineStarterCurriculum {
                             id: "1/1/1-2",
                             order: 2,
                             question: "Pasangake tembung Jawa karo artine",
-                            instruction: "Ketuk pasangan sing cocog",
+                            instruction: "Pasangkan kata dengan artinya.",
                             type: .matchingCards,
                             wordToLearn: "matur nuwun",
                             payload: .matchingCards(cards: [
@@ -290,7 +290,7 @@ nonisolated enum OfflineStarterCurriculum {
                             id: "1/1/1-3",
                             order: 3,
                             question: "Susun dadi ukara: \"Aku mau pulang dulu\"",
-                            instruction: "Urutake tembung nganti dadi ukara sing bener",
+                            instruction: "Susun kata menjadi kalimat yang tepat.",
                             type: .ordering,
                             wordToLearn: "mulih",
                             payload: .ordering(
@@ -311,7 +311,7 @@ nonisolated enum OfflineStarterCurriculum {
                             id: "1/1/2-1",
                             order: 1,
                             question: "Apa artine tembung \"esuk\"?",
-                            instruction: "Pilih wangsulan sing bener",
+                            instruction: "Pilih jawaban yang benar.",
                             type: .multipleChoice,
                             wordToLearn: "esuk",
                             payload: .multipleChoice(options: [
@@ -325,7 +325,7 @@ nonisolated enum OfflineStarterCurriculum {
                             id: "1/1/2-2",
                             order: 2,
                             question: "Pasangake tembung wektu iki",
-                            instruction: "Ketuk pasangan basa Jawa lan Indonesia",
+                            instruction: "Pasangkan kata Jawa dan Indonesia.",
                             type: .matchingCards,
                             wordToLearn: "bengi",
                             payload: .matchingCards(cards: [
@@ -351,7 +351,7 @@ nonisolated enum OfflineStarterCurriculum {
                             id: "1/2/1-1",
                             order: 1,
                             question: "Pasangake sebutan kulawarga",
-                            instruction: "Ketuk pasangan sing bener",
+                            instruction: "Pasangkan kata dengan artinya.",
                             type: .matchingCards,
                             wordToLearn: "adhi",
                             payload: .matchingCards(cards: [
@@ -365,7 +365,7 @@ nonisolated enum OfflineStarterCurriculum {
                             id: "1/2/1-2",
                             order: 2,
                             question: "Susun ukara: \"Rumahku dekat pasar\"",
-                            instruction: "Urutake tembung ngisor iki",
+                            instruction: "Urutkan kata berikut.",
                             type: .ordering,
                             wordToLearn: "omah",
                             payload: .ordering(
@@ -389,7 +389,7 @@ nonisolated enum OfflineStarterCurriculum {
                             id: "2/1/1-1",
                             order: 1,
                             question: "Cak, pesen kopi ireng siji gak usah legi-legi.",
-                            instruction: "Apa tegese ukara kuwi?",
+                            instruction: "Apa arti kalimat itu?",
                             type: .multipleChoice,
                             wordToLearn: "legi",
                             payload: .multipleChoice(options: [
@@ -403,7 +403,7 @@ nonisolated enum OfflineStarterCurriculum {
                             id: "2/1/1-2",
                             order: 2,
                             question: "Pasangake rasa panganan",
-                            instruction: "Ketuk pasangan sing cocog",
+                            instruction: "Pasangkan kata dengan artinya.",
                             type: .matchingCards,
                             wordToLearn: "pedhes",
                             payload: .matchingCards(cards: [
@@ -429,7 +429,7 @@ nonisolated enum OfflineStarterCurriculum {
                             id: "3/1/1-1",
                             order: 1,
                             question: "Rek, hawane nang kene adem pol!",
-                            instruction: "Apa tegese ukara iki?",
+                            instruction: "Apa arti kalimat ini?",
                             type: .multipleChoice,
                             wordToLearn: "adem",
                             payload: .multipleChoice(options: [
@@ -442,7 +442,7 @@ nonisolated enum OfflineStarterCurriculum {
                             id: "3/1/1-2",
                             order: 2,
                             question: "Aku melihat gunung dari kereta.",
-                            instruction: "Susun ukara iki nganggo basa Jawa",
+                            instruction: "Susun kalimat ini dalam bahasa Jawa.",
                             type: .ordering,
                             wordToLearn: "sepur",
                             payload: .ordering(
@@ -466,7 +466,7 @@ nonisolated enum OfflineStarterCurriculum {
                             id: "3/2/1-1",
                             order: 1,
                             question: "Opo ae sing ana nang pantai?",
-                            instruction: "Pasangake tembung karo artine",
+                            instruction: "Pasangkan kata dengan artinya.",
                             type: .matchingCards,
                             wordToLearn: "segara",
                             payload: .matchingCards(cards: [
@@ -480,7 +480,7 @@ nonisolated enum OfflineStarterCurriculum {
                             id: "3/2/1-2",
                             order: 2,
                             question: "Koen melu ndelok ombak, gak?",
-                            instruction: "Pilih arti sing paling trep",
+                            instruction: "Pilih arti yang paling tepat.",
                             type: .multipleChoice,
                             wordToLearn: "melu",
                             payload: .multipleChoice(options: [

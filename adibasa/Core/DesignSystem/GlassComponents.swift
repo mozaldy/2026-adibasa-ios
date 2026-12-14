@@ -21,47 +21,53 @@ struct AdibasaCard<Content: View>: View {
     }
 }
 
-struct AdibasaPrimaryButtonStyle: ButtonStyle {
-    var color: Color = AdibasaTheme.brandGreen
-    var fullWidth: Bool = true
+/// Use native controls so iOS owns focus, pressed, and accessibility behavior.
+struct AdibasaPrimaryButtonStyle: PrimitiveButtonStyle {
+    var floating = false
+    @Environment(\.isEnabled) private var isEnabled
 
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(AdibasaTheme.subheading(16))
-            .foregroundStyle(.white)
-            .frame(maxWidth: fullWidth ? .infinity : nil)
-            .padding(.horizontal, 20)
-            .padding(.vertical, 14)
-            .background(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .fill(color.gradient)
-            )
-            .shadow(color: color.opacity(configuration.isPressed ? 0.1 : 0.25), radius: 8, y: 4)
-            .scaleEffect(configuration.isPressed ? 0.98 : 1.0)
-            .animation(.snappy(duration: 0.18), value: configuration.isPressed)
+        let button = Button(role: configuration.role, action: configuration.trigger) {
+            configuration.label
+                .font(.headline)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, minHeight: 24)
+                .foregroundStyle(AdibasaTheme.onAction)
+        }
+        .controlSize(.large)
+        .tint(AdibasaTheme.brandGreen)
+
+        if !isEnabled {
+            // System dimming on a pale surface makes the action unreadable.
+            configuration.label
+                .font(.headline)
+                .multilineTextAlignment(.center)
+                .foregroundStyle(AdibasaTheme.secondaryInk)
+                .padding(.horizontal, 16)
+                .frame(maxWidth: .infinity, minHeight: 54)
+                .background(AdibasaTheme.surfaceCard, in: Capsule())
+                .accessibilityAddTraits(.isButton)
+        } else if floating {
+            button.buttonStyle(.glassProminent)
+        } else {
+            button.buttonStyle(.borderedProminent)
+        }
     }
 }
 
-struct AdibasaSecondaryButtonStyle: ButtonStyle {
-    var fullWidth: Bool = true
-
+struct AdibasaSecondaryButtonStyle: PrimitiveButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(AdibasaTheme.subheading(15))
-            .foregroundStyle(AdibasaTheme.brandBrown)
-            .frame(maxWidth: fullWidth ? .infinity : nil)
-            .padding(.horizontal, 18)
-            .padding(.vertical, 13)
-            .background(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .fill(AdibasaTheme.surfaceCard)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .strokeBorder(AdibasaTheme.outlineTan.opacity(0.55), lineWidth: 1)
-            )
-            .scaleEffect(configuration.isPressed ? 0.98 : 1.0)
-            .animation(.snappy(duration: 0.18), value: configuration.isPressed)
+        Button(role: configuration.role, action: configuration.trigger) {
+            configuration.label
+                .font(.headline)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, minHeight: 24)
+        }
+        .buttonStyle(.bordered)
+        .controlSize(.large)
+        .tint(configuration.role == .destructive ? AdibasaTheme.destructiveText : AdibasaTheme.brandGreenDark)
     }
 }
 
@@ -75,17 +81,17 @@ struct AdibasaTagPill: View {
         HStack(spacing: 4) {
             if let icon {
                 Image(systemName: icon)
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(.caption.weight(.semibold))
             }
             Text(text)
-                .font(AdibasaTheme.label(12))
-                .lineLimit(1)
+                .font(AdibasaTheme.label)
+                .fixedSize(horizontal: false, vertical: true)
         }
-        .foregroundStyle(foreground ?? tint)
+        .foregroundStyle(foreground ?? AdibasaTheme.brandBrown)
         .padding(.horizontal, 10)
         .padding(.vertical, 5)
         .background(
-            Capsule(style: .continuous)
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
                 .fill(tint.opacity(0.14))
         )
     }
@@ -127,17 +133,6 @@ struct PersonaAvatarBadge: View {
                 .strokeBorder(.white.opacity(0.28), lineWidth: 1.5)
         )
         .shadow(color: color.opacity(0.22), radius: 4, y: 2)
-    }
-}
-
-struct GlassFloatingPill<Content: View>: View {
-    @ViewBuilder var content: Content
-
-    var body: some View {
-        content
-            .padding(.horizontal, 14)
-            .padding(.vertical, 10)
-            .glassEffect(.regular.interactive(), in: .capsule)
     }
 }
 

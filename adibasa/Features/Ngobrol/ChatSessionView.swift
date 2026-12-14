@@ -4,9 +4,19 @@ struct ChatSessionView: View {
     @Environment(AppState.self) private var appState
 
     let persona: ArekanPersona
-    let onOpenModelManager: () -> Void
 
-    @State private var draftText = ""
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @State private var drafts: [String: String] = [:]
+    @State private var proposedDraft: String?
+    @State private var followReplies = true
+
+    private var draftText: String {
+        get { drafts[persona.id, default: ""] }
+        nonmutating set { drafts[persona.id] = newValue }
+    }
+
+    private var ready: Bool { appState.modelManager.state.isReady }
+
     @State private var isGenerating = false
     @State private var isWarmingModel = false
     @State private var characterEmotion: RiveEmotion = .neutral
@@ -39,26 +49,6 @@ struct ChatSessionView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            // Subtle offline AI status strip
-            if !appState.modelManager.state.isReady {
-                ModelSetupCard(onOpenDetails: onOpenModelManager)
-                    .padding(.horizontal, 16)
-                    .padding(.top, 10)
-                    .padding(.bottom, 6)
-            } else if !AdibasaModelSpec.meetsRecommendedRAM {
-                HStack(spacing: 8) {
-                    Image(systemName: "memorychip")
-                        .font(.caption.weight(.semibold))
-                    Text("Memori perangkat terbatas — balasan AI offline mungkin sedikit lebih lambat.")
-                        .font(.caption)
-                }
-                .foregroundStyle(AdibasaTheme.brandBrown.opacity(0.8))
-                .padding(.horizontal, 14)
-                .padding(.vertical, 8)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(AdibasaTheme.gold.opacity(0.16))
-            }
-
             if let errorBanner {
                 HStack(spacing: 8) {
                     Image(systemName: "exclamationmark.triangle.fill")
@@ -70,7 +60,9 @@ struct ChatSessionView: View {
                     } label: {
                         Image(systemName: "xmark")
                             .font(.caption.weight(.bold))
+                            .frame(width: 44, height: 44)
                     }
+                    .accessibilityLabel("Tutup peringatan")
                 }
                 .foregroundStyle(AdibasaTheme.destructiveText)
                 .padding(.horizontal, 14)
@@ -79,7 +71,8 @@ struct ChatSessionView: View {
             }
 
             // Landscape video-call character stage while chatting (text-free)
-            if !messages.isEmpty, let asset = RiveCharacterAsset.from(persona: persona) {
+            if ready, !messages.isEmpty, !isComposerFocused, !typeSize.isAccessibilitySize,
+               let asset = RiveCharacterAsset.from(persona: persona) {
                 let isActive = isStreamingReply || isWarmingModel || isUserTyping
                 ZStack {
                     PersonaStageBackdrop(personaId: persona.id, showAtmosphere: true, isLandscape: true)
@@ -108,17 +101,53 @@ struct ChatSessionView: View {
                 .padding(.top, 6)
                 .padding(.bottom, 10)
                 .animation(.easeInOut(duration: 0.2), value: isActive)
-                .accessibilityLabel(persona.name)
+                .accessibilityHidden(true)
             }
 
             // Transcript or Empty Persona Welcome
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(spacing: 14) {
-                        if messages.isEmpty {
-                            personaHeroCard
-                                .padding(.top, 8)
-                        } else {
+                        if messages.isEmpty && (ready || draftText.isEmpty) {
+                            welcome
+                        }
+                        if !ready {
+                            if !draftText.isEmpty {
+                                AdibasaCard {
+                                    VStack(alignment: .leading, spacing: 8) {
+                                        Text("Draf latihan")
+                                            .font(AdibasaTheme.heading)
+                                            .accessibilityAddTraits(.isHeader)
+                                        Text(draftText)
+                                        Text("Setelah unduhan selesai, kamu bisa mengedit dan mengirim pesan ini.")
+                                            .font(.subheadline)
+                                            .foregroundStyle(AdibasaTheme.secondaryInk)
+                                        Button(role: .destructive) {
+                                            draftText = ""
+                                        } label: {
+                                            Text("Hapus draf")
+                                                .foregroundStyle(AdibasaTheme.destructiveText)
+                                                .frame(minHeight: 44)
+                                                .contentShape(Rectangle())
+                                        }
+                                    }
+                                    .foregroundStyle(AdibasaTheme.brandBrown)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                }
+                            }
+                            ModelSetupCard()
+                            Button("Belajar dulu tanpa mengunduh") { appState.selectedTab = .belajar }
+                                .font(.headline)
+                                .frame(minHeight: 44)
+                        } else if messages.isEmpty {
+                            starters
+                        }
+                        if !messages.isEmpty {
+                            if messages.contains(where: { $0.role == .assistant && !$0.text.isEmpty }) {
+                                Text("Ketuk kata bergaris untuk melihat artinya.")
+                                    .font(.subheadline)
+                                    .foregroundStyle(AdibasaTheme.secondaryInk)
+                            }
                             ForEach(messages) { message in
                                 ChatBubbleView(
                                     message: message,
@@ -143,21 +172,55 @@ struct ChatSessionView: View {
                     .padding(.bottom, 12)
                 }
                 .scrollDismissesKeyboard(.interactively)
+                .onScrollPhaseChange { _, phase, context in
+                    if phase == .interacting || phase == .idle {
+                        let geometry = context.geometry
+                        followReplies = geometry.visibleRect.maxY >= geometry.contentSize.height - 60
+                    }
+                }
+                .overlay(alignment: .bottomTrailing) {
+                    if !followReplies && !messages.isEmpty {
+                        Button("Ke pesan terbaru", systemImage: "arrow.down") {
+                            followReplies = true
+                            proxy.scrollTo("bottom-anchor", anchor: .bottom)
+                        }
+                        .buttonStyle(.glass)
+                        .padding()
+                    }
+                }
                 .onChange(of: messages.count) { _, _ in
+                    guard ready else { return }
                     withAnimation(.easeOut(duration: 0.2)) {
                         proxy.scrollTo("bottom-anchor", anchor: .bottom)
                     }
                 }
                 .onChange(of: messages.last?.text) { _, _ in
+                    guard followReplies, ready else { return }
                     proxy.scrollTo("bottom-anchor", anchor: .bottom)
                 }
             }
 
-            // Floating Liquid Glass Composer
-            composerBar
-                .padding(.horizontal, 14)
-                .padding(.top, 6)
-                .padding(.bottom, 10)
+            if ready {
+                composerBar
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
+            }
+        }
+        .alert("Ganti draf pesan?", isPresented: Binding(
+            get: { proposedDraft != nil },
+            set: { if !$0 { proposedDraft = nil } }
+        ), presenting: proposedDraft) { suggestion in
+            Button("Batal", role: .cancel) {}
+            Button("Tambahkan ke draf") {
+                draftText += "\n" + suggestion
+                isComposerFocused = ready
+            }
+            Button("Ganti draf", role: .destructive) {
+                draftText = suggestion
+                isComposerFocused = ready
+            }
+        } message: { _ in
+            Text("Kamu sudah punya pesan yang belum dikirim.")
         }
         .onAppear {
             consumePendingDraftIfNeeded()
@@ -166,6 +229,9 @@ struct ChatSessionView: View {
             consumePendingDraftIfNeeded()
         }
         .onChange(of: persona.id) { _, _ in
+            isComposerFocused = false
+            errorBanner = nil
+            followReplies = true
             stopGeneration()
             emotionRelaxTask?.cancel()
             characterEmotion = .neutral
@@ -176,8 +242,7 @@ struct ChatSessionView: View {
         )) { item in
             WordLookupSheet(word: item.word) { entry in
                 lookupWord = nil
-                draftText = "Rek, tulung gawekna conto ukara liyane nganggo tembung \"\(entry.word)\" dong!"
-                isComposerFocused = true
+                suggest("Rek, tulung gawekna conto ukara liyane nganggo tembung \"\(entry.word)\" (\(entry.definition)) dong!")
             }
             .presentationDetents([.medium, .large])
             .presentationDragIndicator(.visible)
@@ -186,140 +251,68 @@ struct ChatSessionView: View {
 
     // MARK: - Persona Welcome & Starter Prompts
 
-    private var personaHeroCard: some View {
-        VStack(spacing: 16) {
-            // Compact 4-character quick switcher
-            HStack(spacing: 8) {
-                ForEach(appState.personaStore.allOptions) { option in
-                    let isSelected = option.id == persona.id
-                    Button {
-                        Haptics.light()
-                        appState.personaStore.selectPersona(option)
-                    } label: {
-                        VStack(spacing: 5) {
-                            RivePersonaAvatar(
-                                persona: option,
-                                state: isSelected ? .happy : .idle,
-                                size: 44
-                            )
-                            .overlay(
-                                Circle()
-                                    .strokeBorder(isSelected ? AdibasaTheme.brandGreen : .clear, lineWidth: 2.5)
-                                    .padding(-3)
-                            )
-                            Text(option.name)
-                                .font(.system(size: 11.5, weight: isSelected ? .bold : .medium, design: .rounded))
-                                .foregroundStyle(isSelected ? AdibasaTheme.brandBrown : AdibasaTheme.brandBrown.opacity(0.65))
-                                .lineLimit(1)
-                        }
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 8)
-                        .background(
-                            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                .fill(isSelected ? AdibasaTheme.surfaceCard : .clear)
-                        )
-                    }
-                    .buttonStyle(.plain)
+    private var welcome: some View {
+        VStack(spacing: 8) {
+            if let asset = RiveCharacterAsset.from(persona: persona) {
+                ZStack {
+                    PersonaStageBackdrop(personaId: persona.id, showAtmosphere: true, isLandscape: true)
+                    RiveCharacterView(character: asset, state: .happy, framing: .videoCall)
                 }
+                .frame(height: typeSize.isAccessibilitySize ? 132 : 210)
+                .clipShape(.rect(cornerRadius: AdibasaTheme.cardRadius))
+                .accessibilityElement(children: .ignore)
+                .accessibilityHidden(true)
             }
+            Text("Piye kabare, Rek?")
+                .font(AdibasaTheme.displayTitle)
+                .foregroundStyle(AdibasaTheme.brandBrown)
+                .padding(.top, 6)
+            Text("Apa kabar, teman?")
+                .font(.body)
+                .foregroundStyle(AdibasaTheme.secondaryInk)
+        }
+        .multilineTextAlignment(.center)
+        .padding(.vertical, 10)
+    }
 
-            AdibasaCard(padding: 18) {
-                VStack(spacing: 12) {
-                    if let asset = RiveCharacterAsset.from(persona: persona) {
-                        RiveCharacterView(
-                            character: asset,
-                            state: RiveCharacterState(
-                                isListening: isUserTyping,
-                                isThinking: isWarmingModel,
-                                isTalking: isStreamingReply,
-                                emotion: isUserTyping ? .curious : .happy
-                            ),
-                            framing: .fullBody
-                        )
-                        .frame(width: 148, height: 148)
-                    } else {
-                        PersonaAvatarBadge(
-                            name: persona.name,
-                            accentHex: persona.accentHex,
-                            size: 64
-                        )
-                    }
+    private var starters: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Pilih pesan untuk diedit")
+                .font(.subheadline)
+                .foregroundStyle(AdibasaTheme.secondaryInk)
+                .padding(.horizontal, 4)
 
-                    VStack(spacing: 4) {
-                        Text(persona.name)
-                            .font(AdibasaTheme.displayTitle(24))
-                            .foregroundStyle(AdibasaTheme.brandBrown)
-
-                        Text("\(persona.age) thn • \(persona.origin)")
-                            .font(AdibasaTheme.caption(13))
-                            .foregroundStyle(AdibasaTheme.brandBrown.opacity(0.68))
-                    }
-
-                    Text(persona.role.prefix(1).uppercased() + persona.role.dropFirst())
-                        .font(AdibasaTheme.bodyMedium(14))
-                        .foregroundStyle(AdibasaTheme.brandBrown.opacity(0.9))
-                        .multilineTextAlignment(.center)
-
-                    if !persona.interestTags.isEmpty {
-                        FlowTagLayout(tags: Array(persona.interestTags.prefix(4)))
-                    }
-
+            ForEach(appState.personaStore.starterPrompts(for: persona), id: \.self) { prompt in
+                Button {
+                    Haptics.light()
+                    suggest(prompt)
+                } label: {
                     HStack(spacing: 10) {
-                        AdibasaTagPill(
-                            text: appState.personaStore.vibeBadge(for: persona),
-                            icon: "sparkles",
-                            tint: AdibasaTheme.brandGreen
-                        )
-
-                        AdibasaTagPill(
-                            text: appState.modelManager.state.isReady ? "AI Offline Siap" : "Perlu Unduh AI",
-                            icon: appState.modelManager.state.isReady ? "cpu.fill" : "arrow.down.circle",
-                            tint: appState.modelManager.state.isReady ? AdibasaTheme.brandGreenDark : AdibasaTheme.bronze
-                        )
+                        Image(systemName: "sparkles")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(AdibasaTheme.brandGreen)
+                        Text(prompt)
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(AdibasaTheme.brandBrown)
+                            .multilineTextAlignment(.leading)
+                        Spacer()
+                        Image(systemName: "pencil")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(AdibasaTheme.secondaryInk)
                     }
-                    .padding(.top, 2)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 12)
+                    .background(
+                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                            .fill(AdibasaTheme.surfaceCard)
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                            .strokeBorder(AdibasaTheme.outlineTan.opacity(0.38), lineWidth: 1)
+                    )
                 }
-                .frame(maxWidth: .infinity)
-            }
-
-            VStack(alignment: .leading, spacing: 10) {
-                Text("Coba mulai ngobrol:")
-                    .font(AdibasaTheme.caption(13))
-                    .foregroundStyle(AdibasaTheme.brandBrown.opacity(0.7))
-                    .padding(.horizontal, 4)
-
-                ForEach(appState.personaStore.starterPrompts(for: persona), id: \.self) { prompt in
-                    Button {
-                        Haptics.light()
-                        sendMessage(prompt)
-                    } label: {
-                        HStack(spacing: 10) {
-                            Image(systemName: "sparkles")
-                                .font(.system(size: 13, weight: .semibold))
-                                .foregroundStyle(AdibasaTheme.brandGreen)
-                            Text(prompt)
-                                .font(AdibasaTheme.bodyMedium(14))
-                                .foregroundStyle(AdibasaTheme.brandBrown)
-                                .multilineTextAlignment(.leading)
-                            Spacer()
-                            Image(systemName: "arrow.up.right")
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundStyle(AdibasaTheme.brandBrown.opacity(0.45))
-                        }
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 12)
-                        .background(
-                            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                .fill(AdibasaTheme.surfaceCard)
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                .strokeBorder(AdibasaTheme.outlineTan.opacity(0.38), lineWidth: 1)
-                        )
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(isGenerating)
-                }
+                .buttonStyle(.plain)
+                .disabled(isGenerating)
             }
         }
     }
@@ -328,8 +321,8 @@ struct ChatSessionView: View {
 
     private var composerBar: some View {
         HStack(alignment: .bottom, spacing: 10) {
-            TextField("Tulis pesen nganggo Ngoko Arekan...", text: $draftText, axis: .vertical)
-                .font(AdibasaTheme.body(16))
+            TextField("Tulis pesan…", text: Binding(get: { draftText }, set: { draftText = $0 }), axis: .vertical)
+                .font(.body)
                 .foregroundStyle(AdibasaTheme.brandBrown)
                 .lineLimit(1...4)
                 .focused($isComposerFocused)
@@ -349,9 +342,9 @@ struct ChatSessionView: View {
                 } label: {
                     Image(systemName: "stop.fill")
                         .font(.system(size: 14, weight: .bold))
-                        .foregroundStyle(.white)
-                        .frame(width: 36, height: 36)
-                        .background(Circle().fill(AdibasaTheme.destructive))
+                        .foregroundStyle(AdibasaTheme.destructiveText)
+                        .frame(width: 44, height: 44)
+                        .background(Circle().fill(AdibasaTheme.destructiveBg))
                 }
                 .padding(5)
                 .accessibilityLabel("Hentikan balasan")
@@ -363,10 +356,10 @@ struct ChatSessionView: View {
                 } label: {
                     Image(systemName: "arrow.up")
                         .font(.system(size: 15, weight: .bold))
-                        .foregroundStyle(.white)
-                        .frame(width: 36, height: 36)
+                        .foregroundStyle(canSend ? AdibasaTheme.onAction : AdibasaTheme.secondaryInk)
+                        .frame(width: 44, height: 44)
                         .background(
-                            Circle().fill(canSend ? AdibasaTheme.brandGreen : AdibasaTheme.outlineTan.opacity(0.55))
+                            Circle().fill(canSend ? AdibasaTheme.brandGreen : AdibasaTheme.surfaceCard)
                         )
                 }
                 .disabled(!canSend)
@@ -375,19 +368,23 @@ struct ChatSessionView: View {
             }
         }
         .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 24))
-        .overlay(
-            RoundedRectangle(cornerRadius: 24, style: .continuous)
-                .strokeBorder(AdibasaTheme.outlineTan.opacity(0.35), lineWidth: 0.75)
-        )
     }
 
     // MARK: - Actions
 
+    private func suggest(_ suggestion: String) {
+        if !draftText.isEmpty && draftText != suggestion {
+            proposedDraft = suggestion
+        } else {
+            draftText = suggestion
+            isComposerFocused = ready
+        }
+    }
+
     private func consumePendingDraftIfNeeded() {
         if let pending = appState.pendingChatDraft, !pending.isEmpty {
-            draftText = pending
+            suggest(pending)
             appState.pendingChatDraft = nil
-            isComposerFocused = true
         }
     }
 
@@ -395,12 +392,8 @@ struct ChatSessionView: View {
         let trimmed = rawText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, !isGenerating else { return }
 
-        guard let modelURL = appState.modelManager.installedModelURL else {
-            errorBanner = "Unduh Asisten AI dhisik supaya bisa ngobrol offline ing perangkatmu."
-            onOpenModelManager()
-            return
-        }
-
+        guard let modelURL = appState.modelManager.installedModelURL else { return }
+        followReplies = true
         errorBanner = nil
         draftText = ""
 
@@ -469,7 +462,7 @@ struct ChatSessionView: View {
                     } else {
                         appState.chatStore.saveNow()
                     }
-                    errorBanner = error.localizedDescription
+                    errorBanner = "Balasan terhenti. Coba kirim pesan lagi."
                 }
             }
             isWarmingModel = false
@@ -533,16 +526,16 @@ private struct ChatBubbleView: View {
                         ProgressView()
                             .controlSize(.small)
                         Text("Lagi mikir...")
-                            .font(AdibasaTheme.caption(13))
-                            .foregroundStyle(AdibasaTheme.brandBrown.opacity(0.65))
+                            .font(.subheadline)
+                            .foregroundStyle(AdibasaTheme.secondaryInk)
                     }
                     .padding(.horizontal, 14)
                     .padding(.vertical, 11)
                     .background(bubbleBackground)
                 } else {
                     Text(tappableAttributedText)
-                        .font(AdibasaTheme.body(15.5))
-                        .tint(isUser ? .white : AdibasaTheme.brandBrown)
+                        .font(.body)
+                        .tint(isUser ? AdibasaTheme.onAction : AdibasaTheme.brandBrown)
                         .padding(.horizontal, 14)
                         .padding(.vertical, 11)
                         .background(bubbleBackground)
@@ -568,7 +561,7 @@ private struct ChatBubbleView: View {
     private var bubbleBackground: some View {
         if isUser {
             RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .fill(AdibasaTheme.brandGreen.gradient)
+                .fill(AdibasaTheme.brandGreen)
         } else {
             RoundedRectangle(cornerRadius: 20, style: .continuous)
                 .fill(AdibasaTheme.surfaceCard)
@@ -585,14 +578,14 @@ private struct ChatBubbleView: View {
 
         for token in tokens {
             var segment = AttributedString(token.raw)
-            segment.foregroundColor = isUser ? .white : AdibasaTheme.brandBrown
+            segment.foregroundColor = isUser ? AdibasaTheme.onAction : AdibasaTheme.brandBrown
 
             if !isUser, let clean = token.normalizedWord,
                let encoded = clean.addingPercentEncoding(withAllowedCharacters: .urlHostAllowed),
                let url = URL(string: "adibasa-word://\(encoded)") {
                 segment.link = url
                 if dictionaryStore.containsWord(clean) {
-                    segment.underlineStyle = Text.LineStyle(pattern: .dot, color: AdibasaTheme.brandGreen.opacity(0.45))
+                    segment.underlineStyle = Text.LineStyle(pattern: .dot, color: AdibasaTheme.brandGreenDark)
                 }
             }
             result.append(segment)
@@ -610,26 +603,4 @@ private struct ChatBubbleView: View {
 private struct WordLookupItem: Identifiable {
     let word: String
     var id: String { word }
-}
-
-private struct FlowTagLayout: View {
-    let tags: [String]
-
-    var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 6) {
-                ForEach(tags, id: \.self) { tag in
-                    Text(tag)
-                        .font(.system(size: 11.5, weight: .medium))
-                        .foregroundStyle(AdibasaTheme.brandBrown.opacity(0.78))
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
-                        .background(
-                            Capsule(style: .continuous)
-                                .fill(AdibasaTheme.surfaceCream.opacity(0.85))
-                        )
-                }
-            }
-        }
-    }
 }

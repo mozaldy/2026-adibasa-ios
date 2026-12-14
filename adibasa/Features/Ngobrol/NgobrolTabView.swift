@@ -16,10 +16,7 @@ struct NgobrolTabView: View {
             ZStack {
                 AdibasaTheme.surfaceCream.ignoresSafeArea()
 
-                ChatSessionView(
-                    persona: activePersona,
-                    onOpenModelManager: { showingModelSheet = true }
-                )
+                ChatSessionView(persona: activePersona)
             }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -31,20 +28,21 @@ struct NgobrolTabView: View {
                         VStack(spacing: 1) {
                             HStack(spacing: 4) {
                                 Text(activePersona.name)
-                                    .font(AdibasaTheme.subheading(16))
+                                    .font(AdibasaTheme.subheading)
                                     .foregroundStyle(AdibasaTheme.brandBrown)
                                 Image(systemName: "chevron.down")
                                     .font(.system(size: 10, weight: .bold))
-                                    .foregroundStyle(AdibasaTheme.brandBrown.opacity(0.6))
+                                    .foregroundStyle(AdibasaTheme.secondaryInk)
                             }
-                            Text(activePersona.origin)
+                            Text("Teman latihan AI")
                                 .font(.system(size: 11, weight: .medium))
-                                .foregroundStyle(AdibasaTheme.brandBrown.opacity(0.65))
+                                .foregroundStyle(AdibasaTheme.secondaryInk)
                                 .lineLimit(1)
                         }
                         .padding(.horizontal, 8)
                     }
                     .buttonStyle(.plain)
+                    .accessibilityHint("Ganti teman ngobrol")
                 }
 
                 ToolbarItem(placement: .topBarLeading) {
@@ -61,7 +59,7 @@ struct NgobrolTabView: View {
                         }
                         .foregroundStyle(AdibasaTheme.brandBrown)
                     }
-                    .accessibilityLabel("Tentang Kamu")
+                    .accessibilityLabel("Tentang kamu")
                 }
 
                 ToolbarItem(placement: .topBarTrailing) {
@@ -69,19 +67,19 @@ struct NgobrolTabView: View {
                         Button {
                             showingPersonaPicker = true
                         } label: {
-                            Label("Ganti Kanca Ngobrol", systemImage: "person.2")
+                            Label("Ganti teman ngobrol", systemImage: "person.2")
                         }
 
                         Button {
                             showingMemorySheet = true
                         } label: {
-                            Label("Tentang Kamu (\(appState.chatStore.userFacts.count) fakta)", systemImage: "brain.head.profile")
+                            Label("Tentang kamu (\(appState.chatStore.userFacts.count) catatan)", systemImage: "brain.head.profile")
                         }
 
                         Button {
                             showingModelSheet = true
                         } label: {
-                            Label("Asisten AI Offline", systemImage: "cpu")
+                            Label("Pengaturan obrolan", systemImage: "slider.horizontal.3")
                         }
 
                         Divider()
@@ -89,7 +87,7 @@ struct NgobrolTabView: View {
                         Button(role: .destructive) {
                             showingResetAlert = true
                         } label: {
-                            Label("Mulai Obrolan Baru", systemImage: "arrow.counterclockwise")
+                            Label("Hapus riwayat obrolan", systemImage: "trash")
                         }
                     } label: {
                         Image(systemName: "ellipsis.circle")
@@ -113,14 +111,14 @@ struct NgobrolTabView: View {
                         }
                 }
             }
-            .alert("Mulai obrolan baru karo \(activePersona.name)?", isPresented: $showingResetAlert) {
+            .alert("Hapus riwayat dengan \(activePersona.name)?", isPresented: $showingResetAlert) {
                 Button("Batal", role: .cancel) {}
-                Button("Reset Obrolan", role: .destructive) {
+                Button("Hapus riwayat", role: .destructive) {
                     appState.chatStore.clearConversation(for: activePersona.id)
                     Haptics.medium()
                 }
             } message: {
-                Text("Riwayat chat karo \(activePersona.name) bakal dibusak, nanging fakta \"Tentang Kamu\" tetep kesimpen.")
+                Text("Catatan di “Tentang kamu” tetap tersimpan.")
             }
         }
     }

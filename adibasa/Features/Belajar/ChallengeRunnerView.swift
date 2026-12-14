@@ -8,6 +8,9 @@ struct ChallengeRunnerView: View {
 
     @State private var currentIndex = 0
     @State private var correctCount = 0
+    @State private var confirmExit = false
+    @State private var mismatch: String?
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var feedbackState: FeedbackState?
     @State private var completionOutcome: ProgressUpdateOutcome?
     @State private var startedAt = Date()
@@ -25,6 +28,23 @@ struct ChallengeRunnerView: View {
     enum FeedbackState: Equatable {
         case correct(detail: String)
         case wrong(detail: String)
+
+        static func completedMatching(retries: Int) -> Self {
+            let detail = retries == 0
+                ? "Semua pasangan cocok."
+                : "Semua pasangan cocok setelah \(retries) kali mencoba lagi."
+            return .correct(detail: detail)
+        }
+
+        var title: String { isCorrect ? "Bener, Rek!" : "Belum tepat" }
+
+        var detail: String {
+            switch self {
+            case .correct(let detail), .wrong(let detail): detail
+            }
+        }
+
+        var summary: String { "\(title) \(detail)" }
 
         var isCorrect: Bool {
             if case .correct = self { return true }
@@ -44,7 +64,7 @@ struct ChallengeRunnerView: View {
 
     private var progressFraction: Double {
         guard !lesson.challenges.isEmpty else { return 0 }
-        return Double(currentIndex) / Double(lesson.challenges.count)
+        return Double(currentIndex + (feedbackState == nil ? 0 : 1)) / Double(lesson.challenges.count)
     }
 
     var body: some View {
@@ -71,57 +91,88 @@ struct ChallengeRunnerView: View {
                     // Header with Close + Progress Bar
                     HStack(spacing: 12) {
                         Button {
-                            dismiss()
+                            if currentIndex > 0 || feedbackState != nil || selectedOptionText != nil ||
+                                !selectedOrderTokens.isEmpty || !matchedPairIDs.isEmpty || matchingMistakes > 0 {
+                                confirmExit = true
+                            } else {
+                                dismiss()
+                            }
                         } label: {
                             Image(systemName: "xmark")
-                                .font(.body.weight(.bold))
+                                .font(.system(size: 17, weight: .bold))
                                 .foregroundStyle(AdibasaTheme.brandBrown)
-                                .frame(width: 36, height: 36)
-                                .background(Circle().fill(AdibasaTheme.surfaceCard))
+                                .frame(width: 44, height: 44)
                         }
+                        .buttonStyle(.glass)
+                        .buttonBorderShape(.circle)
+                        .accessibilityLabel("Keluar dari pelajaran")
 
                         ProgressView(value: progressFraction)
                             .tint(AdibasaTheme.brandGreen)
+                            .accessibilityLabel("Progres pelajaran")
 
                         Text("\(currentIndex + 1)/\(lesson.challenges.count)")
                             .font(.caption.monospacedDigit().weight(.bold))
-                            .foregroundStyle(AdibasaTheme.brandBrown.opacity(0.75))
+                            .accessibilityLabel("Soal \(currentIndex + 1) dari \(lesson.challenges.count)")
+                            .foregroundStyle(AdibasaTheme.secondaryInk)
                     }
                     .padding(.horizontal, 16)
                     .padding(.vertical, 12)
 
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: 20) {
-                            VStack(alignment: .leading, spacing: 6) {
-                                if !challenge.instruction.isEmpty {
-                                    Text(challenge.instruction)
-                                        .font(AdibasaTheme.caption(13))
-                                        .foregroundStyle(AdibasaTheme.brandGreenDark)
+                    ScrollViewReader { proxy in
+                        ScrollView {
+                            VStack(alignment: .leading, spacing: 20) {
+                                VStack(alignment: .leading, spacing: 6) {
+                                    if !challenge.instruction.isEmpty {
+                                        Text(challenge.instruction)
+                                            .font(.subheadline)
+                                            .foregroundStyle(AdibasaTheme.brandGreenDark)
+                                    }
+                                    Text(challenge.question)
+                                        .font(AdibasaTheme.heading)
+                                        .foregroundStyle(AdibasaTheme.brandBrown)
+                                        .accessibilityAddTraits(.isHeader)
                                 }
-                                Text(challenge.question)
-                                    .font(AdibasaTheme.displayTitle(23))
-                                    .foregroundStyle(AdibasaTheme.brandBrown)
-                            }
+                                .id("question")
 
-                            switch challenge.payload {
-                            case .multipleChoice(let options):
-                                multipleChoiceBody(options: options)
-                            case .ordering(_, let correctAnswers):
-                                orderingBody(correctAnswers: correctAnswers)
-                            case .matchingCards(let cards):
-                                matchingCardsBody(cards: cards)
+                                switch challenge.payload {
+                                case .multipleChoice(let options):
+                                    multipleChoiceBody(options: options)
+                                case .ordering(_, let correctAnswers):
+                                    orderingBody(correctAnswers: correctAnswers)
+                                case .matchingCards(let cards):
+                                    matchingCardsBody(cards: cards)
+                                }
+
+                                if let feedback = feedbackState {
+                                    resultPanel(feedback).id("feedback")
+                                }
+                            }
+                            .padding(16)
+                        }
+                        .onChange(of: feedbackState) { _, feedback in
+                            if let feedback {
+                                proxy.scrollTo("feedback", anchor: .bottom)
+                                AccessibilityNotification.Announcement(feedback.summary).post()
                             }
                         }
-                        .padding(16)
+                        .onChange(of: currentIndex) { _, _ in
+                            proxy.scrollTo("question", anchor: .top)
+                            AccessibilityNotification.Announcement(challenge.question).post()
+                        }
+                        .safeAreaInset(edge: .bottom) {
+                            bottomBar(for: challenge)
+                        }
                     }
-
-                    // Bottom Action / Feedback Bar
-                    bottomBar(for: challenge)
                 }
             }
         }
-        .onAppear {
-            prepareChallengeState()
+        .onAppear { prepareChallengeState() }
+        .alert("Keluar dari pelajaran?", isPresented: $confirmExit) {
+            Button("Lanjut belajar", role: .cancel) {}
+            Button("Keluar tanpa menyimpan", role: .destructive) { dismiss() }
+        } message: {
+            Text("Jawaban dalam sesi ini akan hilang. Hasil pelajaran sebelumnya tetap tersimpan.")
         }
     }
 
@@ -131,13 +182,11 @@ struct ChallengeRunnerView: View {
         VStack(spacing: 12) {
             ForEach(options) { option in
                 let isSelected = selectedOptionText == option.text
-                let borderColor: Color = {
-                    if let feedbackState {
-                        if option.correct { return AdibasaTheme.brandGreenDark }
-                        if isSelected && !feedbackState.isCorrect { return AdibasaTheme.destructive }
-                    }
-                    return isSelected ? AdibasaTheme.brandGreen : AdibasaTheme.outlineTan.opacity(0.45)
-                }()
+                let right = feedbackState != nil && option.correct
+                let wrong = feedbackState != nil && isSelected && !option.correct
+                let accent = wrong ? AdibasaTheme.destructiveText : AdibasaTheme.brandGreenDark
+                let symbol = right ? "checkmark.circle.fill" : wrong ? "xmark.circle.fill" :
+                    isSelected ? "circle.inset.filled" : "circle"
 
                 Button {
                     guard feedbackState == nil else { return }
@@ -145,25 +194,36 @@ struct ChallengeRunnerView: View {
                     selectedOptionText = option.text
                 } label: {
                     HStack {
-                        Text(option.text)
-                            .font(AdibasaTheme.bodyMedium(16))
-                            .foregroundStyle(AdibasaTheme.brandBrown)
-                            .multilineTextAlignment(.leading)
-                        Spacer()
-                        Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                            .foregroundStyle(isSelected ? AdibasaTheme.brandGreen : AdibasaTheme.outlineTan)
+                        VStack(alignment: .leading, spacing: 4) {
+                            if right || wrong {
+                                Text(right ? "Jawaban benar" : "Jawabanmu")
+                                    .font(.subheadline.bold())
+                                    .foregroundStyle(accent)
+                            }
+                            Text(option.text)
+                                .font(.body.weight(.medium))
+                                .foregroundStyle(AdibasaTheme.brandBrown)
+                                .multilineTextAlignment(.leading)
+                        }
+                        Spacer(minLength: 4)
+                        Image(systemName: symbol)
+                            .font(.title3)
+                            .foregroundStyle(right || isSelected ? accent : AdibasaTheme.secondaryInk)
+                            .accessibilityHidden(true)
                     }
                     .padding(16)
-                    .background(
-                        RoundedRectangle(cornerRadius: 16, style: .continuous)
-                            .fill(isSelected ? AdibasaTheme.brandGreen.opacity(0.12) : AdibasaTheme.surfaceCard)
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 16, style: .continuous)
-                            .strokeBorder(borderColor, lineWidth: isSelected ? 2 : 1)
-                    )
+                    .background(wrong ? AdibasaTheme.destructiveBg : right ? AdibasaTheme.successBackground :
+                        isSelected ? AdibasaTheme.brandGreen.opacity(0.12) : AdibasaTheme.surfaceCard,
+                        in: .rect(cornerRadius: 16))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 16)
+                            .strokeBorder(right || isSelected ? accent : AdibasaTheme.outlineTan.opacity(0.5),
+                                          lineWidth: right || isSelected ? 2 : 1)
+                    }
                 }
-                .buttonStyle(.plain)
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
+                .disabled(feedbackState != nil)
+                .buttonStyle(LessonAnswerStyle())
             }
         }
     }
@@ -175,16 +235,21 @@ struct ChallengeRunnerView: View {
             // Answer tray
             AdibasaCard(padding: 14) {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("Susunan jawabanmu:")
+                    Text("Jawabanmu · \(selectedOrderTokens.count) dari \(correctAnswers.count) kata")
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(AdibasaTheme.brandBrown.opacity(0.6))
+                        .foregroundStyle(AdibasaTheme.secondaryInk)
 
                     if selectedOrderTokens.isEmpty {
-                        Text("Ketuk tembung ing ngisor kanggo nyusun ukara...")
-                            .font(AdibasaTheme.bodyMedium(14))
-                            .foregroundStyle(AdibasaTheme.brandBrown.opacity(0.45))
+                        Text("Ketuk kata di bawah untuk menyusun kalimat.")
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(AdibasaTheme.secondaryInk)
                             .padding(.vertical, 12)
                     } else {
+                        if feedbackState == nil {
+                            Text("Ketuk lagi untuk menghapus kata.")
+                                .font(.caption)
+                                .foregroundStyle(AdibasaTheme.secondaryInk)
+                        }
                         WrappingTokenChips(tokens: selectedOrderTokens, isSelectedStyle: true) { token in
                             guard feedbackState == nil else { return }
                             Haptics.light()
@@ -198,9 +263,9 @@ struct ChallengeRunnerView: View {
 
             // Word bank
             VStack(alignment: .leading, spacing: 8) {
-                Text("Pilihan tembung:")
+                Text("Pilihan kata")
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(AdibasaTheme.brandBrown.opacity(0.6))
+                    .foregroundStyle(AdibasaTheme.secondaryInk)
 
                 WrappingTokenChips(tokens: availableOrderTokens, isSelectedStyle: false) { token in
                     guard feedbackState == nil else { return }
@@ -208,14 +273,18 @@ struct ChallengeRunnerView: View {
                     availableOrderTokens.removeAll { $0.id == token.id }
                     selectedOrderTokens.append(token)
                 }
+                .disabled(selectedOrderTokens.count >= correctAnswers.count)
             }
         }
+        .disabled(feedbackState != nil)
     }
 
     // MARK: - Matching Cards
 
     private func matchingCardsBody(cards: [MatchingCard]) -> some View {
-        HStack(alignment: .top, spacing: 12) {
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(spacing: 16)) : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
+        return layout {
             VStack(spacing: 10) {
                 Text("Basa Jawa")
                     .font(.caption.weight(.bold))
@@ -263,48 +332,57 @@ struct ChallengeRunnerView: View {
         action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
-            Text(text)
-                .font(AdibasaTheme.bodyMedium(14.5))
-                .foregroundStyle(isMatched ? AdibasaTheme.successText : AdibasaTheme.brandBrown)
-                .multilineTextAlignment(.center)
-                .frame(maxWidth: .infinity, minHeight: 54)
-                .padding(.horizontal, 10)
-                .background(
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .fill(
-                            isMatched
-                                ? AdibasaTheme.successBackground
-                                : (isSelected ? AdibasaTheme.brandGreen.opacity(0.18) : AdibasaTheme.surfaceCard)
-                        )
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .strokeBorder(
-                            isMatched ? AdibasaTheme.brandGreenDark : (isSelected ? AdibasaTheme.brandGreen : AdibasaTheme.outlineTan.opacity(0.45)),
-                            lineWidth: (isSelected || isMatched) ? 2 : 1
-                        )
-                )
+            HStack(spacing: 6) {
+                if isMatched || isSelected {
+                    Image(systemName: isMatched ? "checkmark" : "circle.inset.filled")
+                        .accessibilityHidden(true)
+                }
+                Text(text)
+            }
+            .font(.body.weight(.medium))
+            .foregroundStyle(isMatched ? AdibasaTheme.successText : AdibasaTheme.brandBrown)
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: .infinity, minHeight: 54)
+            .padding(.horizontal, 10)
+            .background(
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .fill(
+                        isMatched
+                            ? AdibasaTheme.successBackground
+                            : (isSelected ? AdibasaTheme.brandGreen.opacity(0.18) : AdibasaTheme.surfaceCard)
+                    )
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .strokeBorder(
+                        isMatched ? AdibasaTheme.brandGreenDark : (isSelected ? AdibasaTheme.brandGreen : AdibasaTheme.outlineTan.opacity(0.45)),
+                        lineWidth: (isSelected || isMatched) ? 2 : 1
+                    )
+            )
         }
-        .buttonStyle(.plain)
-        .opacity(isMatched ? 0.65 : 1.0)
+        .buttonStyle(LessonAnswerStyle())
+        .accessibilityValue(isMatched ? "Sudah cocok" : isSelected ? "Dipilih" : "")
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
         .disabled(isMatched)
     }
 
     private func evaluateMatchingSelection(totalCards: Int) {
         guard let jawa = selectedJawaCard, let indo = selectedIndoCard else { return }
         if jawa.id == indo.id {
+            mismatch = nil
             matchedPairIDs.insert(jawa.id)
             selectedJawaCard = nil
             selectedIndoCard = nil
             appState.soundManager.playCorrect()
 
             if matchedPairIDs.count == totalCards {
-                let wasClean = matchingMistakes <= 1
-                if wasClean { correctCount += 1 }
-                feedbackState = .correct(detail: "Mantap! Kabeh pasangan cocog.")
+                feedbackState = .completedMatching(retries: matchingMistakes)
             }
         } else {
             matchingMistakes += 1
+            let message = "“\(jawa.jawa)” dan “\(indo.indonesia)” belum cocok. Coba lagi."
+            mismatch = message
+            AccessibilityNotification.Announcement(message).post()
             appState.soundManager.playWrong()
             selectedJawaCard = nil
             selectedIndoCard = nil
@@ -313,59 +391,48 @@ struct ChallengeRunnerView: View {
 
     // MARK: - Bottom Bar
 
+    private func resultPanel(_ feedback: FeedbackState) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Label(feedback.title, systemImage: feedback.isCorrect ? "checkmark.circle.fill" : "xmark.circle.fill")
+                .font(.headline)
+            Text(feedback.detail).font(.body)
+        }
+        .foregroundStyle(feedback.isCorrect ? AdibasaTheme.successText : AdibasaTheme.destructiveText)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(16)
+        .background(feedback.isCorrect ? AdibasaTheme.successBackground : AdibasaTheme.destructiveBg,
+                    in: .rect(cornerRadius: 16))
+        .accessibilityElement(children: .combine)
+    }
+
     @ViewBuilder
     private func bottomBar(for challenge: Challenge) -> some View {
-        if let feedback = feedbackState {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack(spacing: 10) {
-                    Image(systemName: feedback.isCorrect ? "checkmark.circle.fill" : "xmark.circle.fill")
-                        .font(.title2)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(feedback.isCorrect ? "Bener, Rek!" : "Kurang pas")
-                            .font(AdibasaTheme.subheading(17))
-                        switch feedback {
-                        case .correct(let detail), .wrong(let detail):
-                            if !detail.isEmpty {
-                                Text(detail)
-                                    .font(AdibasaTheme.caption(13.5))
-                            }
-                        }
-                    }
-                    Spacer()
-                }
-                .foregroundStyle(feedback.isCorrect ? AdibasaTheme.successText : AdibasaTheme.destructiveText)
-
-                Button(currentIndex + 1 < lesson.challenges.count ? "Lanjut" : "Lihat Hasil") {
-                    advanceOrFinish()
-                }
-                .buttonStyle(AdibasaPrimaryButtonStyle(
-                    color: feedback.isCorrect ? AdibasaTheme.brandGreenDark : AdibasaTheme.destructive
-                ))
+        if feedbackState != nil {
+            Button(currentIndex + 1 < lesson.challenges.count ? "Lanjut" : "Lihat hasil") {
+                advanceOrFinish()
             }
+            .buttonStyle(AdibasaPrimaryButtonStyle(floating: true))
             .padding(16)
-            .background(feedback.isCorrect ? AdibasaTheme.successBackground : AdibasaTheme.destructiveBg)
+        } else if case .matchingCards = challenge.payload {
+            if let mismatch {
+                Label(typeSize.isAccessibilitySize ? "Belum cocok. Coba lagi." : mismatch, systemImage: "arrow.clockwise")
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(AdibasaTheme.destructiveText)
+                    .padding(12)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(AdibasaTheme.destructiveBg)
+            }
         } else {
-            switch challenge.payload {
-            case .matchingCards:
-                EmptyView()
-            default:
-                let canCheck: Bool = {
-                    switch challenge.payload {
-                    case .multipleChoice: return selectedOptionText != nil
-                    case .ordering: return !selectedOrderTokens.isEmpty
-                    case .matchingCards: return false
-                    }
-                }()
+            let canCheck = switch challenge.payload {
+            case .multipleChoice: selectedOptionText != nil
+            case .ordering(_, let expected): !expected.isEmpty && selectedOrderTokens.count == expected.count
+            case .matchingCards: false
+            }
 
-                Button("Periksa Jawaban") {
-                    checkCurrentAnswer(challenge)
-                }
-                .buttonStyle(AdibasaPrimaryButtonStyle(
-                    color: canCheck ? AdibasaTheme.brandGreen : AdibasaTheme.outlineTan
-                ))
+            Button("Periksa jawaban") { checkCurrentAnswer(challenge) }
+                .buttonStyle(AdibasaPrimaryButtonStyle(floating: true))
                 .disabled(!canCheck)
                 .padding(16)
-            }
         }
     }
 
@@ -374,25 +441,23 @@ struct ChallengeRunnerView: View {
         case .multipleChoice(let options):
             guard let chosen = options.first(where: { $0.text == selectedOptionText }) else { return }
             if chosen.correct {
-                correctCount += 1
                 appState.soundManager.playCorrect()
-                feedbackState = .correct(detail: "Wangsulanmu tepat!")
+                feedbackState = .correct(detail: "Jawabanmu tepat.")
             } else {
                 appState.soundManager.playWrong()
                 let right = options.first(where: { $0.correct })?.text ?? ""
-                feedbackState = .wrong(detail: "Jawaban sing bener: \(right)")
+                feedbackState = .wrong(detail: "Jawaban yang benar: \(right)")
             }
 
         case .ordering(_, let correctAnswers):
             let userSentence = selectedOrderTokens.map(\.text).joined(separator: " ")
             let expected = correctAnswers.joined(separator: " ")
             if userSentence.caseInsensitiveCompare(expected) == .orderedSame {
-                correctCount += 1
                 appState.soundManager.playCorrect()
                 feedbackState = .correct(detail: expected)
             } else {
                 appState.soundManager.playWrong()
-                feedbackState = .wrong(detail: "Urutan sing bener: \(expected)")
+                feedbackState = .wrong(detail: "Urutan yang benar: \(expected)")
             }
 
         case .matchingCards:
@@ -401,6 +466,8 @@ struct ChallengeRunnerView: View {
     }
 
     private func advanceOrFinish() {
+        guard let feedbackState, completionOutcome == nil else { return }
+        if feedbackState.isCorrect { correctCount += 1 }
         if currentIndex + 1 < lesson.challenges.count {
             currentIndex += 1
             prepareChallengeState()
@@ -426,6 +493,7 @@ struct ChallengeRunnerView: View {
         selectedIndoCard = nil
         shuffledIndoCards = []
         matchingMistakes = 0
+        mismatch = nil
 
         guard let challenge = currentChallenge else { return }
         switch challenge.payload {
@@ -441,25 +509,32 @@ struct ChallengeRunnerView: View {
     }
 }
 
+/// Completed answers remain study material. Keep their labels at full contrast.
+private struct LessonAnswerStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.opacity(configuration.isPressed ? 0.8 : 1)
+    }
+}
+
 private struct WrappingTokenChips: View {
     let tokens: [ChallengeRunnerView.IndexedToken]
     let isSelectedStyle: Bool
     let onTap: (ChallengeRunnerView.IndexedToken) -> Void
 
-    private let columns = [GridItem(.adaptive(minimum: 84), spacing: 8)]
+    @ScaledMetric(relativeTo: .body) private var chipWidth: CGFloat = 100
 
     var body: some View {
-        LazyVGrid(columns: columns, alignment: .leading, spacing: 8) {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: chipWidth), spacing: 8)], alignment: .leading, spacing: 8) {
             ForEach(tokens) { token in
                 Button {
                     onTap(token)
                 } label: {
                     Text(token.text)
-                        .font(AdibasaTheme.bodyMedium(15))
-                        .foregroundStyle(isSelectedStyle ? .white : AdibasaTheme.brandBrown)
+                        .font(.body.weight(.medium))
+                        .foregroundStyle(isSelectedStyle ? AdibasaTheme.onAction : AdibasaTheme.brandBrown)
                         .padding(.horizontal, 14)
                         .padding(.vertical, 10)
-                        .frame(maxWidth: .infinity)
+                        .frame(maxWidth: .infinity, minHeight: 44)
                         .background(
                             RoundedRectangle(cornerRadius: 12, style: .continuous)
                                 .fill(isSelectedStyle ? AdibasaTheme.brandGreen : AdibasaTheme.surfaceCard)
@@ -469,7 +544,7 @@ private struct WrappingTokenChips: View {
                                 .strokeBorder(AdibasaTheme.outlineTan.opacity(0.5), lineWidth: isSelectedStyle ? 0 : 1)
                         )
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(LessonAnswerStyle())
             }
         }
     }

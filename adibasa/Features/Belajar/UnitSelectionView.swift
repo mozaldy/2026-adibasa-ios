@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct UnitSelectionView: View {
+    @Environment(\.colorScheme) private var colorScheme
     let course: LearningCourse
     let progress: UserProgress
     let moving: Bool
@@ -59,7 +60,7 @@ struct UnitSelectionView: View {
                     }
                 }
                 .scrollIndicators(.hidden)
-                .background(JourneyPalette.ink)
+                .background(AdibasaTheme.surfaceCream)
                 .overlay(alignment: .bottomTrailing) {
                     if !visible.isEmpty && !visible.contains(current) {
                         Button {
@@ -67,12 +68,12 @@ struct UnitSelectionView: View {
                         } label: {
                             Label("Unit \(current + 1)", systemImage: "tram.fill")
                                 .font(.subheadline.bold())
+                                .foregroundStyle(AdibasaTheme.onAction)
                                 .padding(.horizontal, 16)
                                 .frame(minHeight: 44)
-                                .foregroundStyle(JourneyPalette.paper)
-                                .background(JourneyPalette.ink, in: Capsule())
-                                .overlay(Capsule().stroke(JourneyPalette.amber, lineWidth: 2))
                         }
+                        .buttonStyle(.glassProminent)
+                        .tint(AdibasaTheme.brandGreen)
                         .padding(14)
                     }
                 }
@@ -136,6 +137,7 @@ struct UnitSelectionView: View {
             ZStack(alignment: .top) {
                 JourneyScenery(landscape: unit.landscape, index: index,
                                 moving: moving && visible.contains(index))
+                    .brightness(colorScheme == .dark ? -0.22 : 0)
                     .scaleEffect(x: unit.landscape == .beach && !alignRight ? -1 : 1, y: 1)
                     .frame(width: width, height: width * 280 / 360)
                     .frame(height: width * 260 / 360, alignment: .top)
@@ -152,21 +154,25 @@ struct UnitSelectionView: View {
                         Image(systemName: complete ? "checkmark.seal.fill" : "chevron.right")
                             .font(.caption.bold())
                     }
-                    .foregroundStyle(active ? JourneyPalette.amber : JourneyPalette.green)
+                    .foregroundStyle(active ? AdibasaTheme.onAction : AdibasaTheme.brandGreenDark)
+                    if index == current && !complete {
+                        Label("Lanjut di sini", systemImage: "tram.fill")
+                            .font(.caption.bold())
+                            .foregroundStyle(active ? AdibasaTheme.onAction : AdibasaTheme.brandGreenDark)
+                    }
                     Text(unit.title)
-                        .font(AdibasaTheme.heading(18))
+                        .font(AdibasaTheme.word)
                         .lineLimit(2)
                         .minimumScaleFactor(0.74)
-                        .foregroundStyle(active ? JourneyPalette.paper : JourneyPalette.ink)
+                        .foregroundStyle(active ? AdibasaTheme.onAction : AdibasaTheme.brandBrown)
                 }
-                .dynamicTypeSize(...DynamicTypeSize.xLarge)
                 .multilineTextAlignment(.leading)
                 .padding(12)
                 .frame(width: width * 0.53)
-                .background(active ? JourneyPalette.ink : JourneyPalette.paper, in: .rect(cornerRadius: 17))
+                .background(active ? AdibasaTheme.brandGreen : AdibasaTheme.surfaceCard, in: .rect(cornerRadius: 17))
                 .overlay {
                     RoundedRectangle(cornerRadius: 17)
-                        .strokeBorder(active ? JourneyPalette.amber : JourneyPalette.wood, lineWidth: 2)
+                        .strokeBorder(active ? AdibasaTheme.onAction : AdibasaTheme.outlineTan, lineWidth: 2)
                 }
                 .compositingGroup()
                 .shadow(color: .black.opacity(0.25), radius: 0, y: 3)
@@ -176,7 +182,7 @@ struct UnitSelectionView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityAddTraits(active ? .isSelected : [])
+        .accessibilityAddTraits(index == current && !complete ? .isSelected : [])
         .accessibilityLabel("Unit \(index + 1), \(unit.title), \(unit.landscape.title)")
         .accessibilityValue("\(unit.finishedCount(progress)) dari \(unit.lessons.count) pelajaran selesai")
         .accessibilityIdentifier("journey.unit.\(index + 1)")

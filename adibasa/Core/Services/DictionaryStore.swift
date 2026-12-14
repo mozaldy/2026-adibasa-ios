@@ -8,7 +8,7 @@ final class DictionaryStore {
     private(set) var bookmarkedWords: Set<String> = []
     private(set) var isLoaded = false
 
-    private var indexByWord: [String: DictionaryEntry] = [:]
+    private var indexByWord: [String: [DictionaryEntry]] = [:]
     private let defaults: UserDefaults
     private let bookmarksKey = "adibasa.v2.kamus.bookmarks"
 
@@ -45,17 +45,9 @@ final class DictionaryStore {
     }
 
     private func setEntries(_ decoded: [DictionaryEntry]) {
-        // Deduplicate by lowercase word while keeping alphabetical order.
-        var map: [String: DictionaryEntry] = [:]
-        map.reserveCapacity(decoded.count)
-        for entry in decoded {
-            let key = entry.word.lowercased()
-            if map[key] == nil {
-                map[key] = entry
-            }
-        }
-        self.indexByWord = map
-        self.entries = map.values.sorted {
+        // Keep the original ordering of senses, including their examples and register.
+        indexByWord = Dictionary(grouping: decoded, by: \.id)
+        entries = indexByWord.values.compactMap(\.first).sorted {
             $0.word.localizedCaseInsensitiveCompare($1.word) == .orderedAscending
         }
         self.isLoaded = true
@@ -63,42 +55,40 @@ final class DictionaryStore {
 
     // MARK: - Search & Filter
 
+    func meanings(of entry: DictionaryEntry) -> [DictionaryEntry] {
+        indexByWord[entry.id] ?? [entry]
+    }
+
     func filteredEntries(query: String, filter: DictionaryFilter) -> [DictionaryEntry] {
-        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let term = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if term.isEmpty && filter == .all { return entries }
 
-        let base: [DictionaryEntry]
-        switch filter {
-        case .all:
-            base = entries
-        case .ngoko:
-            base = entries.filter { !$0.isKrama }
-        case .krama:
-            base = entries.filter { $0.isKrama }
-        case .kataKerja:
-            base = entries.filter { $0.labels.contains { $0.lowercased() == "kata kerja" } }
-        case .kataBenda:
-            base = entries.filter { $0.labels.contains { $0.lowercased() == "kata benda" } }
-        case .kataSifat:
-            base = entries.filter { $0.labels.contains { $0.lowercased() == "kata sifat" } }
-        case .bookmarked:
-            base = entries.filter { isBookmarked($0) }
+        func matches(_ entry: DictionaryEntry) -> Bool {
+            switch filter {
+            case .all: true
+            case .ngoko: !entry.isKrama
+            case .krama: entry.isKrama
+            case .bookmarked: isBookmarked(entry)
+            case .kataKerja, .kataBenda, .kataSifat:
+                entry.labels.contains { $0.caseInsensitiveCompare(filter.rawValue) == .orderedSame }
+            }
         }
-
-        guard !trimmed.isEmpty else { return base }
 
         var exact: [DictionaryEntry] = []
         var prefix: [DictionaryEntry] = []
         var contains: [DictionaryEntry] = []
-
-        for entry in base {
-            let w = entry.word.lowercased()
-            let d = entry.definition.lowercased()
-            if w == trimmed {
-                exact.append(entry)
-            } else if w.hasPrefix(trimmed) {
-                prefix.append(entry)
-            } else if w.contains(trimmed) || d.contains(trimmed) {
-                contains.append(entry)
+        for entry in entries {
+            let word = entry.id
+            let wordMatches = term.isEmpty || word.contains(term)
+            guard let match = meanings(of: entry).first(where: {
+                matches($0) && (wordMatches || $0.definition.lowercased().contains(term))
+            }) else { continue }
+            if word == term {
+                exact.append(match)
+            } else if word.hasPrefix(term) {
+                prefix.append(match)
+            } else {
+                contains.append(match)
             }
         }
         return exact + prefix + contains
@@ -115,7 +105,7 @@ final class DictionaryStore {
     func lookup(word rawWord: String) -> LookupResult {
         let candidates = JavaneseWordTokenizer.candidateLemmas(for: rawWord)
         for candidate in candidates {
-            if let hit = indexByWord[candidate] {
+            if let hit = indexByWord[candidate]?.first {
                 let related = entries.filter {
                     let lower = $0.word.lowercased()
                     return lower != hit.word.lowercased() && lower.hasPrefix(candidate)

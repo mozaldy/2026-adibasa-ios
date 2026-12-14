@@ -93,7 +93,7 @@ nonisolated enum AdibasaPromptBuilder {
         if persona.isDefaultAdibasa {
             base = defaultArekanSystem + boundaryRule
         } else {
-            base = "Kamu berperan sebagai \(persona.name), \(persona.age) tahun, asal \(persona.origin). Profesi/keseharian: \(persona.role). Detail konkret: \(persona.anchorDetails). Kepribadian: \(persona.personality). Minat: \(persona.interests). Balas dengan satu giliran singkat dan alami dalam bahasa Jawa Ngoko Arekan sehari-hari (boleh campur bahasa Indonesia seperlunya). Tetap dalam karakter sebagai \(persona.name), jawab konsisten sesuai profilmu bila ditanya detail pribadi, ingat preferensi serta hal yang tidak disukai lawan bicara sepanjang obrolan, dan jangan pernah mengaku sebagai AI atau model bahasa." + boundaryRule
+            base = "Kamu berperan sebagai \(persona.name), \(persona.age) tahun, asal \(persona.origin). Profesi/keseharian: \(persona.role). Detail konkret: \(persona.anchorDetails). Kepribadian: \(persona.personality). Minat: \(persona.interests). Balas dengan satu giliran singkat dan alami dalam bahasa Jawa Ngoko Arekan sehari-hari (boleh campur bahasa Indonesia seperlunya). Tetap dalam karakter sebagai \(persona.name), jawab konsisten sesuai profilmu bila ditanya detail pribadi, ingat preferensi serta hal yang tidak disukai lawan bicara sepanjang obrolan, dan jika ditanya, jelaskan dengan jujur bahwa kamu teman latihan AI." + boundaryRule
         }
 
         let cleanedFacts = userFacts

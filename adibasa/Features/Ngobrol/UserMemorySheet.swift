@@ -4,6 +4,7 @@ struct UserMemorySheet: View {
     @Environment(AppState.self) private var appState
     @Environment(\.dismiss) private var dismiss
 
+    @State private var confirmingClear = false
     @State private var newFactText = ""
 
     private let suggestions = [
@@ -22,38 +23,38 @@ struct UserMemorySheet: View {
                 List {
                     Section {
                         VStack(alignment: .leading, spacing: 6) {
-                            Label("Memori Lokal ing Perangkat", systemImage: "lock.shield.fill")
-                                .font(AdibasaTheme.subheading(14))
+                            Label("Catatan untuk teman ngobrol", systemImage: "lock.shield.fill")
+                                .font(AdibasaTheme.subheading)
                                 .foregroundStyle(AdibasaTheme.brandGreenDark)
-                            Text("Fakta iki disimpen lokal ing iPhone-mu lan dilebokake dadi konteks supaya kanca ngobrolmu kelingan preferensimu.")
+                            Text("Semua teman AI bisa menggunakan catatan ini agar obrolan lebih sesuai denganmu. Catatan tersimpan di iPhone ini.")
                                 .font(.caption)
-                                .foregroundStyle(AdibasaTheme.brandBrown.opacity(0.75))
+                                .foregroundStyle(AdibasaTheme.secondaryInk)
                         }
                         .listRowBackground(AdibasaTheme.surfaceCard)
                     }
 
-                    Section("Tambah Fakta Anyar") {
+                    Section("Tambah catatan") {
                         HStack(spacing: 10) {
-                            TextField("Conto: jenengku Aldy, gak suka kopi", text: $newFactText)
-                                .font(AdibasaTheme.body(15))
+                            TextField("Misalnya, aku suka rawon", text: $newFactText)
+                                .font(.body)
                                 .submitLabel(.done)
                                 .onSubmit { addNewFact() }
 
                             Button("Tambah") {
                                 addNewFact()
                             }
-                            .font(AdibasaTheme.label(14))
+                            .font(AdibasaTheme.label)
                             .foregroundStyle(AdibasaTheme.brandGreen)
                             .disabled(newFactText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                         }
                         .listRowBackground(AdibasaTheme.surfaceCard)
                     }
 
-                    Section("Fakta Sing Kesimpen (\(appState.chatStore.userFacts.count))") {
+                    Section("Catatan tersimpan (\(appState.chatStore.userFacts.count))") {
                         if appState.chatStore.userFacts.isEmpty {
-                            Text("Durung ana fakta. Tambah info singkat supaya obrolan luwih nyambung.")
+                            Text("Belum ada catatan. Pilih saran di bawah atau tulis sendiri.")
                                 .font(.subheadline)
-                                .foregroundStyle(AdibasaTheme.brandBrown.opacity(0.6))
+                                .foregroundStyle(AdibasaTheme.secondaryInk)
                                 .listRowBackground(AdibasaTheme.surfaceCard)
                         } else {
                             ForEach(Array(appState.chatStore.userFacts.enumerated()), id: \.offset) { index, fact in
@@ -62,7 +63,7 @@ struct UserMemorySheet: View {
                                         .font(.caption)
                                         .foregroundStyle(AdibasaTheme.brandGreen)
                                     Text(fact)
-                                        .font(AdibasaTheme.bodyMedium(15))
+                                        .font(.body.weight(.medium))
                                         .foregroundStyle(AdibasaTheme.brandBrown)
                                 }
                                 .listRowBackground(AdibasaTheme.surfaceCard)
@@ -77,7 +78,7 @@ struct UserMemorySheet: View {
                         }
                     }
 
-                    Section("Saran Cepat") {
+                    Section("Saran") {
                         ForEach(suggestions, id: \.self) { suggestion in
                             let alreadyAdded = appState.chatStore.userFacts.contains {
                                 $0.caseInsensitiveCompare(suggestion) == .orderedSame
@@ -88,7 +89,7 @@ struct UserMemorySheet: View {
                             } label: {
                                 HStack {
                                     Text(suggestion)
-                                        .font(AdibasaTheme.bodyMedium(14))
+                                        .font(.subheadline.weight(.medium))
                                         .foregroundStyle(AdibasaTheme.brandBrown)
                                     Spacer()
                                     Image(systemName: alreadyAdded ? "checkmark.circle.fill" : "plus.circle")
@@ -103,10 +104,9 @@ struct UserMemorySheet: View {
                     if !appState.chatStore.userFacts.isEmpty {
                         Section {
                             Button(role: .destructive) {
-                                appState.chatStore.clearFacts()
-                                Haptics.medium()
+                                confirmingClear = true
                             } label: {
-                                Label("Busak Kabeh Fakta", systemImage: "trash")
+                                Label("Hapus semua catatan", systemImage: "trash")
                             }
                             .listRowBackground(AdibasaTheme.surfaceCard)
                         }
@@ -114,8 +114,17 @@ struct UserMemorySheet: View {
                 }
                 .scrollContentBackground(.hidden)
             }
-            .navigationTitle("Tentang Kamu")
+            .navigationTitle("Tentang kamu")
             .navigationBarTitleDisplayMode(.inline)
+            .alert("Hapus semua catatan?", isPresented: $confirmingClear) {
+                Button("Batal", role: .cancel) {}
+                Button("Hapus \(appState.chatStore.userFacts.count) catatan", role: .destructive) {
+                    appState.chatStore.clearFacts()
+                    Haptics.medium()
+                }
+            } message: {
+                Text("Catatan tidak bisa dikembalikan. Riwayat obrolan tetap tersimpan.")
+            }
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Selesai") { dismiss() }

@@ -3,6 +3,9 @@ import SwiftUI
 struct LessonSelectionView: View {
     @Environment(AppState.self) private var appState
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.verticalSizeClass) private var verticalSize
     let unit: JourneyUnit
     let number: Int
     let moving: Bool
@@ -15,42 +18,45 @@ struct LessonSelectionView: View {
     private var progress: UserProgress { appState.currentUser.progress }
     private var current: Int { selected ?? unit.nextLesson(progress) }
     private var animate: Bool { moving && activeLesson == nil }
-    private var ground: Color { unit.landscape.ground }
 
     var body: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 8) {
-                Button { dismiss() } label: {
-                    Image(systemName: "chevron.left").font(.headline)
-                        .frame(width: 44, height: 44)
-                }
-                .accessibilityLabel("Kembali ke peta")
-                Text(unit.title)
-                    .font(AdibasaTheme.heading(21))
-                    .multilineTextAlignment(.center)
-                    .lineLimit(2)
-                    .frame(maxWidth: .infinity)
-                Image(decorative: "Journey/" + unit.landscape.rawValue)
-                    .resizable().scaledToFill()
-                    .frame(width: 28, height: 28)
-                    .clipShape(Circle())
-                    .frame(width: 44)
-                    .accessibilityHidden(true)
-            }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 4)
-            .foregroundStyle(JourneyPalette.paper)
-            .background(JourneyPalette.ink)
-            if unit.lessons.indices.contains(current) {
-                lessonMap
-                ticket
-            } else {
+        Group {
+            if !unit.lessons.indices.contains(current) {
                 ContentUnavailableView("Belum ada pelajaran", systemImage: "book.closed")
+            } else if typeSize >= .xxLarge || verticalSize == .compact {
+                ScrollView {
+                    VStack(spacing: 16) {
+                        ForEach(Array(unit.lessons.enumerated()), id: \.element.id) { index, lesson in
+                            Button {
+                                selected = index
+                            } label: {
+                                Label(lesson.title, systemImage: locked(index) ? "lock.fill" :
+                                        (index == current ? "checkmark.circle.fill" : "circle"))
+                                    .multilineTextAlignment(.leading)
+                                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                            }
+                            .accessibilityAddTraits(index == current ? .isSelected : [])
+                            .accessibilityIdentifier("journey.lesson.\(index + 1)")
+                        }
+                        .padding(.horizontal, 16)
+                        ticket
+                    }
+                    .padding(.vertical)
+                }
+                .background(AdibasaTheme.surfaceCream)
+            } else {
+                VStack(spacing: 0) {
+                    lessonMap
+                    ticket
+                }
+                .background(unit.landscape.ground.brightness(colorScheme == .dark ? -0.22 : 0).ignoresSafeArea())
             }
         }
-        .background(ground.ignoresSafeArea())
-        .background(alignment: .top) { JourneyPalette.ink.frame(height: 1).ignoresSafeArea() }
-        .toolbar(.hidden, for: .navigationBar, .tabBar)
+        .toolbarBackground(AdibasaTheme.surfaceCream, for: .navigationBar)
+        .toolbarBackground(.visible, for: .navigationBar)
+        .navigationTitle(unit.title)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.hidden, for: .tabBar)
         .fullScreenCover(item: $activeLesson, onDismiss: resume) { lesson in
             ChallengeRunnerView(lesson: lesson)
         }
@@ -66,10 +72,12 @@ struct LessonSelectionView: View {
                     ZStack(alignment: .topLeading) {
                         JourneyScenery(landscape: unit.landscape, index: number, moving: animate, isArrival: true)
                             .frame(width: width, height: 225 * scale)
+                            .brightness(colorScheme == .dark ? -0.22 : 0)
                         JourneyLocomotive(moving: animate, facingRight: false)
                             .scaleEffect(scale)
                             .position(x: (arrived ? 291 : 435) * scale, y: 142 * scale)
                         LessonPath(landscape: unit.landscape, lessonCount: unit.lessons.count, moving: animate)
+                            .brightness(colorScheme == .dark ? -0.22 : 0)
                         ForEach(Array(unit.lessons.enumerated()), id: \.element.id) { index, lesson in
                             let x = index.isMultiple(of: 2) ? 106.0 : 254.0
                             let y = 221.0 + 125.0 * CGFloat(index)
@@ -178,48 +186,39 @@ struct LessonSelectionView: View {
             }
             .font(.subheadline.bold())
             .padding(.horizontal, 17).padding(.vertical, 10)
-            .foregroundStyle(JourneyPalette.paper)
-            .background(JourneyPalette.ink)
+            .foregroundStyle(AdibasaTheme.secondaryInk)
+            .background(AdibasaTheme.surfaceCard)
             VStack(spacing: 7) {
                 Text("Pelajaran \(current + 1) · \(lesson.challenges.count) tantangan")
                     .font(.subheadline.weight(.semibold))
-                Text(lesson.title).font(AdibasaTheme.heading(22)).multilineTextAlignment(.center)
+                Text(lesson.title).font(AdibasaTheme.heading).multilineTextAlignment(.center)
                 if let result { JourneyStars(stars: result.stars) }
                 if isLocked {
-                    Text("Selesaikan \(unit.lessons[current - 1].title) dulu.")
+                    Text("Selesaikan \(unit.lessons[unit.nextLesson(progress)].title) dulu.")
                         .font(.subheadline).multilineTextAlignment(.center)
                 }
                 Divider()
                 Button {
-                    if isLocked { selected = current - 1; return }
+                    if isLocked { selected = unit.nextLesson(progress); return }
                     wasNew = result == nil
                     Haptics.medium()
                     activeLesson = lesson
                 } label: {
-                    Text(isLocked ? "Ke pelajaran sebelumnya" : result == nil ? "Mulai pelajaran" : "Ulangi pelajaran")
-                        .font(.headline)
-                        .frame(maxWidth: .infinity, minHeight: 48)
-                        .foregroundStyle(isLocked ? JourneyPalette.green : .white)
-                        .background(isLocked ? .clear : JourneyPalette.green, in: .rect(cornerRadius: 15))
-                        .overlay {
-                            if isLocked {
-                                RoundedRectangle(cornerRadius: 15).strokeBorder(JourneyPalette.green, lineWidth: 2)
-                            }
-                        }
+                    Text(isLocked ? "Ke pelajaran yang tersedia" : result == nil ? "Mulai pelajaran" : "Ulangi pelajaran")
                 }
+                .buttonStyle(AdibasaPrimaryButtonStyle())
                 .disabled(lesson.challenges.isEmpty)
                 .accessibilityIdentifier("journey.start")
             }
-            .foregroundStyle(JourneyPalette.ink)
+            .foregroundStyle(AdibasaTheme.brandBrown)
             .padding(14)
         }
-        .background(JourneyPalette.paper)
+        .background(AdibasaTheme.surfaceCard)
         .clipShape(.rect(cornerRadius: 22))
         .shadow(color: .black.opacity(0.16), radius: 1, y: 4)
         .frame(maxWidth: 560)
         .padding(.horizontal, 16)
         .padding(.bottom, 10)
-        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
     }
 
     private func resume() {
@@ -238,8 +237,7 @@ private struct JourneyStars: View {
         HStack(spacing: 3) {
             ForEach(1...3, id: \.self) { i in
                 Image(systemName: i <= stars ? "star.fill" : "star")
-                    .foregroundStyle(i <= stars ? .orange : JourneyPalette.wood)
-                    .shadow(color: .white, radius: 1)
+                    .foregroundStyle(i <= stars ? AdibasaTheme.brandGreenDark : AdibasaTheme.secondaryInk)
             }
         }
         .font(.system(size: 17, weight: .bold))

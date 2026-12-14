@@ -10,13 +10,13 @@ struct JourneyPassport: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 16) {
-                    Text(course.title).font(AdibasaTheme.heading(24))
+                    Text(course.title).font(AdibasaTheme.heading)
                     HStack(spacing: 20) {
                         Label("\(progress.currentStreak) hari", systemImage: "flame.fill")
                         Label("\(progress.totalStars) bintang", systemImage: "star.fill")
                     }
                     .font(.headline)
-                    .foregroundStyle(JourneyPalette.green)
+                    .foregroundStyle(AdibasaTheme.brandGreen)
                     Text("Selesaikan semua pelajaran dalam satu unit untuk mengumpulkan cap.")
                         .font(.subheadline)
                         .multilineTextAlignment(.center)
@@ -31,7 +31,7 @@ struct JourneyPassport: View {
                                     .overlay(alignment: .topTrailing) {
                                         if earned {
                                             Image(systemName: "checkmark.seal.fill")
-                                                .font(.title).foregroundStyle(.white, JourneyPalette.green)
+                                                .font(.title).foregroundStyle(AdibasaTheme.onAction, AdibasaTheme.brandGreen)
                                                 .padding(5)
                                         }
                                     }
@@ -42,16 +42,16 @@ struct JourneyPassport: View {
                             }
                             .padding(9)
                             .accessibilityElement(children: .combine)
-                            .background(.white)
-                            .overlay(Rectangle().strokeBorder(JourneyPalette.ink, style: StrokeStyle(lineWidth: 2, dash: [5, 4])))
+                            .background(AdibasaTheme.surfaceCard)
+                            .overlay(Rectangle().strokeBorder(AdibasaTheme.brandBrown, style: StrokeStyle(lineWidth: 2, dash: [5, 4])))
                             .rotationEffect(.degrees(earned ? (index.isMultiple(of: 2) ? -3 : 3) : 0))
                         }
                     }
                 }
-                .foregroundStyle(JourneyPalette.ink)
+                .foregroundStyle(AdibasaTheme.brandBrown)
                 .padding(20)
             }
-            .background(JourneyPalette.paper.ignoresSafeArea())
+            .background(AdibasaTheme.surfaceCream.ignoresSafeArea())
             .navigationTitle("Paspor belajar")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

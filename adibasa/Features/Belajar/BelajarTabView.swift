@@ -3,6 +3,7 @@ import SwiftUI
 struct BelajarTabView: View {
     @Environment(AppState.self) private var appState
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage("journey.paused") private var paused = false
     @State private var destination: JourneyUnit?
@@ -17,19 +18,58 @@ struct BelajarTabView: View {
 
     var body: some View {
         NavigationStack {
-            UnitSelectionView(
-                course: course,
-                progress: appState.currentUser.progress,
-                moving: moving && destination == nil && !showPassport,
-                zoom: zoom,
-                destination: $destination,
-                progressIndex: $progressIndex
-            )
-            .safeAreaInset(edge: .top, spacing: 0) {
-                header
+            Group {
+                if typeSize >= .xxLarge {
+                    ScrollView {
+                        LazyVStack(spacing: 12) {
+                            ForEach(Array(course.units.enumerated()), id: \.element.id) { index, unit in
+                                Button {
+                                    destination = unit
+                                } label: {
+                                    AdibasaCard {
+                                        VStack(alignment: .leading, spacing: 8) {
+                                            Text("Unit \(index + 1) · \(unit.landscape.title)")
+                                                .font(.subheadline)
+                                            Text(unit.title).font(AdibasaTheme.heading)
+                                            Text("\(unit.finishedCount(appState.currentUser.progress)) dari \(unit.lessons.count) selesai")
+                                            if index == course.currentUnit(appState.currentUser.progress) && !unit.isFinished(appState.currentUser.progress) {
+                                                Label("Lanjut di sini", systemImage: "tram.fill")
+                                                    .foregroundStyle(AdibasaTheme.brandGreenDark)
+                                            }
+                                        }
+                                        .multilineTextAlignment(.leading)
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                    }
+                                }
+                                .buttonStyle(.plain)
+                                .matchedTransitionSource(id: unit.id, in: zoom)
+                                .accessibilityIdentifier("journey.unit.\(index + 1)")
+                            }
+                        }
+                        .padding(16)
+                    }
+                } else {
+                    UnitSelectionView(
+                        course: course,
+                        progress: appState.currentUser.progress,
+                        moving: moving && destination == nil && !showPassport,
+                        zoom: zoom,
+                        destination: $destination,
+                        progressIndex: $progressIndex
+                    )
+                }
             }
-            .background(JourneyPalette.ink.ignoresSafeArea())
-            .toolbar(.hidden, for: .navigationBar)
+            .background(AdibasaTheme.surfaceCream.ignoresSafeArea())
+            .toolbarBackground(AdibasaTheme.surfaceCream, for: .navigationBar, .tabBar)
+            .toolbarBackground(.visible, for: .navigationBar, .tabBar)
+            .navigationTitle(course.title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("Paspor belajar", systemImage: "book.closed.fill") { showPassport = true }
+                }
+                ToolbarItem(placement: .topBarTrailing) { settingsMenu }
+            }
             .navigationDestination(item: $destination) { unit in
                 LessonSelectionView(
                     unit: unit,
@@ -47,44 +87,21 @@ struct BelajarTabView: View {
         }
     }
 
-    private var header: some View {
-        HStack(spacing: 8) {
-            Button { showPassport = true } label: {
-                Image(systemName: "book.closed.fill")
-                    .frame(width: 44, height: 44)
-            }
-            .accessibilityLabel("Paspor belajar")
-            Spacer(minLength: 0)
-            Text(course.title)
-                .font(AdibasaTheme.displayTitle(23))
-                .lineLimit(1)
-                .minimumScaleFactor(0.72)
-                .foregroundStyle(JourneyPalette.paper)
-                .accessibilityAddTraits(.isHeader)
-            Spacer(minLength: 0)
-            Menu {
-                if !reduceMotion {
-                    Button(paused ? "Putar animasi" : "Jeda animasi",
-                           systemImage: paused ? "play.fill" : "pause.fill") {
-                        paused.toggle()
-                    }
+    private var settingsMenu: some View {
+        Menu {
+            if !reduceMotion {
+                Button(paused ? "Putar animasi" : "Jeda animasi",
+                       systemImage: paused ? "play.fill" : "pause.fill") {
+                    paused.toggle()
                 }
-                Button("Muat ulang kursus", systemImage: "arrow.clockwise") {
-                    Task { await appState.loadCourseIfNeeded(refresh: true) }
-                }
-                .disabled(appState.loadingCourse)
-                Text(course.isOffline ? "Kurikulum offline" : "Kurikulum online")
-            } label: {
-                Image(systemName: appState.loadingCourse ? "arrow.triangle.2.circlepath" : "ellipsis.circle")
-                    .frame(width: 44, height: 44)
             }
-            .accessibilityLabel("Pengaturan peta dan kursus")
+            Button("Muat ulang kursus", systemImage: "arrow.clockwise") {
+                Task { await appState.loadCourseIfNeeded(refresh: true) }
+            }
+            .disabled(appState.loadingCourse)
+        } label: {
+            Image(systemName: appState.loadingCourse ? "arrow.triangle.2.circlepath" : "ellipsis.circle")
         }
-        .font(.system(size: 19, weight: .semibold))
-        .foregroundStyle(JourneyPalette.amber)
-        .padding(.horizontal, 9)
-        .padding(.vertical, 3)
-        .background(JourneyPalette.ink)
-        .overlay(alignment: .bottom) { JourneyPalette.amber.frame(height: 2) }
+        .accessibilityLabel("Pengaturan peta dan kursus")
     }
 }

@@ -1,7 +1,7 @@
 import CryptoKit
 import Foundation
 
-/// Manages on-demand delivery, resumable download, SHA-256 verification, disk/RAM diagnostics,
+/// Manages on-demand delivery, resumable download, SHA-256 verification, storage checks,
 /// and `#if DEBUG` sideload detection for `AdibasaLM v3`.
 @Observable
 final class ModelManager: NSObject {
@@ -31,9 +31,9 @@ final class ModelManager: NSObject {
         }
     }
 
-    enum InstallSource: String, Equatable {
-        case downloaded = "Tersimpan di Perangkat"
-        case sideloaded = "Terpasang Lokal"
+    enum InstallSource: Equatable {
+        case downloaded
+        case sideloaded
     }
 
     private(set) var state: State = .notInstalled
@@ -42,6 +42,7 @@ final class ModelManager: NSObject {
     private var downloadSession: URLSession?
     private var activeTask: URLSessionDownloadTask?
     private var resumeData: Data?
+    var canResume: Bool { resumeData != nil }
     private let fileManager = FileManager.default
 
     override init() {
@@ -112,6 +113,7 @@ final class ModelManager: NSObject {
 
         if !state.isBusy {
             if case .paused = state { return }
+            if case .failed = state { return }
             state = .notInstalled
         }
     }
@@ -127,6 +129,7 @@ final class ModelManager: NSObject {
     // MARK: - Download Lifecycle
 
     func startDownload() {
+        guard !state.isBusy else { return }
         refreshFreeDiskSpace()
 
         if isValidModelFile(at: managedModelFileURL) {
@@ -135,9 +138,9 @@ final class ModelManager: NSObject {
         }
 
         if freeDiskBytes > 0 && freeDiskBytes < AdibasaModelSpec.requiredFreeDiskBytes {
-            let needed = ByteCountFormatter.string(fromByteCount: AdibasaModelSpec.requiredFreeDiskBytes, countStyle: .file)
-            let avail = ByteCountFormatter.string(fromByteCount: freeDiskBytes, countStyle: .file)
-            state = .failed(message: "Penyimpanan tidak cukup. Butuh minimal \(needed), tersedia \(avail).")
+            let missing = AdibasaModelSpec.requiredFreeDiskBytes - freeDiskBytes
+            let size = ByteCountFormatter.string(fromByteCount: missing, countStyle: .file)
+            state = .failed(message: "Kosongkan \(size) lagi di iPhone ini, lalu coba lagi.")
             return
         }
 
@@ -174,7 +177,7 @@ final class ModelManager: NSObject {
 
         task.cancel { [weak self] data in
             Task { @MainActor [weak self] in
-                guard let self else { return }
+                guard let self, self.activeTask === task else { return }
                 self.resumeData = data
                 self.activeTask = nil
                 if data != nil {
@@ -184,7 +187,7 @@ final class ModelManager: NSObject {
                         totalBytes: currentTotal
                     )
                 } else {
-                    self.state = .notInstalled
+                    self.state = .failed(message: "Unduhan tidak bisa dijeda. Silakan unduh ulang.")
                 }
             }
         }
@@ -197,10 +200,10 @@ final class ModelManager: NSObject {
         state = .notInstalled
     }
 
-    func deleteDownloadedModel() {
-        cancelDownload()
+    func deleteDownloadedModel() throws {
+        guard case .ready(_, .downloaded) = state else { return }
         if fileManager.fileExists(atPath: managedModelFileURL.path) {
-            try? fileManager.removeItem(at: managedModelFileURL)
+            try fileManager.removeItem(at: managedModelFileURL)
         }
         refreshFreeDiskSpace()
         refreshStatus()
@@ -241,22 +244,22 @@ final class ModelManager: NSObject {
         } catch {
             Task { @MainActor in
                 self.activeTask = nil
-                self.state = .failed(message: "Gagal memindahkan file model: \(error.localizedDescription)")
+                self.state = .failed(message: "Unduhan belum tersimpan. Periksa ruang kosong di iPhone, lalu coba lagi.")
             }
             return
         }
 
-        Task { @MainActor in
-            self.activeTask = nil
-            self.state = .verifying(progress: 0)
-        }
+        activeTask = nil
+        state = .verifying(progress: 0)
 
         let targetURL = managedModelFileURL
         Task.detached(priority: .userInitiated) { [weak self] in
+            guard let self else { return }
             do {
                 let hash = try Self.computeSHA256(for: stagingURL) { fraction in
-                    Task { @MainActor [weak self] in
-                        self?.state = .verifying(progress: fraction)
+                    Task { @MainActor in
+                        guard case .verifying = self.state else { return }
+                        self.state = .verifying(progress: fraction)
                     }
                 }
                 guard hash.lowercased() == AdibasaModelSpec.expectedSHA256.lowercased() else {
@@ -281,7 +284,7 @@ final class ModelManager: NSObject {
             } catch {
                 try? FileManager.default.removeItem(at: stagingURL)
                 await MainActor.run { [weak self] in
-                    self?.state = .failed(message: "Verifikasi model gagal: \(error.localizedDescription)")
+                    self?.state = .failed(message: "Unduhan tidak bisa dibuka. Coba unduh ulang.")
                 }
             }
         }
@@ -329,6 +332,7 @@ extension ModelManager: URLSessionDownloadDelegate {
         let expected = totalBytesExpectedToWrite > 0 ? totalBytesExpectedToWrite : AdibasaModelSpec.expectedByteCount
         let fraction = min(1.0, max(0.0, Double(totalBytesWritten) / Double(expected)))
         Task { @MainActor [weak self] in
+            guard self?.activeTask === downloadTask else { return }
             self?.state = .downloading(
                 progress: fraction,
                 bytesWritten: totalBytesWritten,
@@ -348,12 +352,17 @@ extension ModelManager: URLSessionDownloadDelegate {
         do {
             try fileManager.moveItem(at: location, to: tempCopy)
             Task { @MainActor [weak self] in
+                guard self?.activeTask === downloadTask else {
+                    try? FileManager.default.removeItem(at: tempCopy)
+                    return
+                }
                 self?.finalizeDownloadedFile(from: tempCopy)
             }
         } catch {
             Task { @MainActor [weak self] in
+                guard self?.activeTask === downloadTask else { return }
                 self?.activeTask = nil
-                self?.state = .failed(message: "Gagal menyimpan file sementara: \(error.localizedDescription)")
+                self?.state = .failed(message: "Unduhan belum tersimpan. Periksa ruang kosong di iPhone, lalu coba lagi.")
             }
         }
     }
@@ -369,14 +378,13 @@ extension ModelManager: URLSessionDownloadDelegate {
             return
         }
         let savedResume = nsError.userInfo[NSURLSessionDownloadTaskResumeData] as? Data
-        let message = error.localizedDescription
         Task { @MainActor [weak self] in
-            guard let self else { return }
+            guard let self, self.activeTask === task else { return }
             self.activeTask = nil
             if let savedResume {
                 self.resumeData = savedResume
             }
-            self.state = .failed(message: "Unduhan terputus: \(message)")
+            self.state = .failed(message: "Unduhan terputus. Periksa koneksi internet, lalu coba lagi.")
         }
     }
 }

@@ -112,6 +112,13 @@ struct RiveMascotView: View {
                             .offset(y: side * 0.30)
                             .frame(width: geo.size.width, height: geo.size.height)
                             .clipped()
+                    case .videoCall:
+                        let artboardSide = geo.size.height * 1.50
+                        player.view()
+                            .frame(width: artboardSide, height: artboardSide)
+                            .offset(y: (artboardSide - geo.size.height) * 0.5 - geo.size.height * 0.02)
+                            .frame(width: geo.size.width, height: geo.size.height)
+                            .clipped()
                     }
                 } else {
                     Image(character.assetName)

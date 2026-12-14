@@ -78,31 +78,33 @@ struct ChatSessionView: View {
                 .background(AdibasaTheme.destructiveBg)
             }
 
-            // Large, clean, text-free animated character face stage while chatting
+            // Landscape video-call character stage while chatting (text-free)
             if !messages.isEmpty, let asset = RiveCharacterAsset.from(persona: persona) {
                 let isActive = isStreamingReply || isWarmingModel || isUserTyping
                 ZStack {
-                    PersonaStageBackdrop(personaId: persona.id, showAtmosphere: true)
+                    PersonaStageBackdrop(personaId: persona.id, showAtmosphere: true, isLandscape: true)
                     RiveCharacterView(
                         character: asset,
                         state: liveCharacterState,
-                        framing: .bust
+                        framing: .videoCall
                     )
                 }
-                .clipShape(Circle())
-                .frame(width: 140, height: 140)
+                .frame(maxWidth: .infinity)
+                .frame(height: 188)
+                .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
                 .overlay(
-                    Circle()
+                    RoundedRectangle(cornerRadius: 24, style: .continuous)
                         .strokeBorder(
-                            isActive ? AdibasaTheme.brandGreen : AdibasaTheme.outlineTan.opacity(0.42),
-                            lineWidth: isActive ? 2.5 : 1.5
+                            isActive ? AdibasaTheme.brandGreen : AdibasaTheme.outlineTan.opacity(0.38),
+                            lineWidth: isActive ? 2 : 1
                         )
                 )
                 .shadow(
-                    color: (isActive ? AdibasaTheme.brandGreen : .black).opacity(isActive ? 0.24 : 0.14),
+                    color: (isActive ? AdibasaTheme.brandGreen : .black).opacity(isActive ? 0.20 : 0.14),
                     radius: isActive ? 14 : 8,
                     y: 4
                 )
+                .padding(.horizontal, 16)
                 .padding(.top, 6)
                 .padding(.bottom, 10)
                 .animation(.easeInOut(duration: 0.2), value: isActive)

@@ -1,7 +1,6 @@
-import RiveRuntime
 import SwiftUI
 
-/// Reusable SwiftUI host for Adibasa's 7 rigged `.riv` characters (`ChatStateMachine`).
+/// Reusable SwiftUI host for Adibasa's four rigged chat `.riv` characters (`ChatStateMachine`).
 /// Keeps a single `RiveViewModel` instance alive while state inputs change so the
 /// built-in 3.5s auto-blink and idle breathing loops never stutter or restart.
 struct RiveCharacterView: View {
@@ -19,94 +18,8 @@ struct RiveCharacterView: View {
     var framing: Framing = .fullBody
 
     var body: some View {
-        RiveCharacterCanvas(character: character, state: state, framing: framing)
+        RiveRigView(subject: .persona(character), state: state, framing: framing, moving: true)
             .id(character.id)
-    }
-}
-
-private struct RiveCharacterCanvas: View {
-    let character: RiveCharacterAsset
-    let state: RiveCharacterState
-    let framing: RiveCharacterView.Framing
-
-    @State private var viewModel: RiveViewModel?
-    @State private var didLoad = false
-
-    var body: some View {
-        GeometryReader { geo in
-            let side = min(geo.size.width, geo.size.height)
-
-            ZStack {
-                if let viewModel {
-                    switch framing {
-                    case .fullBody:
-                        viewModel.view()
-                            .frame(width: geo.size.width, height: geo.size.height)
-                    case .bust:
-                        // Exact 320x320 crop centered around (256, 160) on the 512x512 artboard:
-                        // scale = 512 / 320 = 1.6, vertical offset = (256 - 160) / 512 * 1.6 = 0.30
-                        viewModel.view()
-                            .frame(width: side * 1.6, height: side * 1.6)
-                            .offset(y: side * 0.30)
-                            .frame(width: geo.size.width, height: geo.size.height)
-                            .clipped()
-                    case .videoCall:
-                        // Medium close-up webcam framing: maps artboard y = 0...345 across container height
-                        // so eyes/face land on the rule-of-thirds line (~46%) with shoulders/hands cleanly framed.
-                        let artboardSide = geo.size.height * 1.50
-                        viewModel.view()
-                            .frame(width: artboardSide, height: artboardSide)
-                            .offset(y: (artboardSide - geo.size.height) * 0.5 - geo.size.height * 0.02)
-                            .frame(width: geo.size.width, height: geo.size.height)
-                            .clipped()
-                    }
-                } else {
-                    SwiftUI.Color.clear
-                }
-            }
-            .frame(width: geo.size.width, height: geo.size.height)
-        }
-        .allowsHitTesting(false)
-        .onAppear {
-            loadIfNeeded()
-            apply(state: state)
-        }
-        .onChange(of: state) { _, newState in
-            apply(state: newState)
-        }
-    }
-
-    private func loadIfNeeded() {
-        guard !didLoad else { return }
-        didLoad = true
-        guard let url = character.bundleURL(),
-              let data = try? Data(contentsOf: url),
-              let riveFile = try? RiveFile(data: data, loadCdn: false) else {
-            return
-        }
-        let model = RiveModel(riveFile: riveFile)
-        let vm = RiveViewModel(
-            model,
-            stateMachineName: character.stateMachineName,
-            fit: .contain,
-            alignment: .center,
-            autoPlay: true,
-            artboardName: character.artboardName
-        )
-        self.viewModel = vm
-        apply(state: state, to: vm)
-    }
-
-    private func apply(state: RiveCharacterState) {
-        guard let viewModel else { return }
-        apply(state: state, to: viewModel)
-    }
-
-    private func apply(state: RiveCharacterState, to vm: RiveViewModel) {
-        vm.setInput("isListening", value: state.isListening)
-        vm.setInput("isThinking", value: state.isThinking)
-        vm.setInput("isTalking", value: state.isTalking)
-        vm.setInput("emotion", value: state.emotion.rawValue)
     }
 }
 

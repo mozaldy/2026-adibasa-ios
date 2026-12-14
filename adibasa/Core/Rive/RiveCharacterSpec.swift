@@ -9,6 +9,11 @@ nonisolated enum RiveEmotion: Double, CaseIterable, Hashable, Sendable {
     case surprised = 4
 }
 
+/// Numeric journeyPose input in the bundled rigs. Chat uses the normal base pose.
+nonisolated enum RiveJourneyPose: Int, Sendable {
+    case normal = 0, walking = 1, riding = 2, waving = 3
+}
+
 /// Live animation state driven into `ChatStateMachine`.
 /// Priority inside the state machine when flags overlap: `isTalking` > `isThinking` > `isListening` > idle.
 nonisolated struct RiveCharacterState: Equatable, Hashable, Sendable {
@@ -16,7 +21,11 @@ nonisolated struct RiveCharacterState: Equatable, Hashable, Sendable {
     var isThinking: Bool = false
     var isTalking: Bool = false
     var emotion: RiveEmotion = .neutral
+    var journeyPose: RiveJourneyPose = .normal
 
+    static let walking = RiveCharacterState(emotion: .happy, journeyPose: .walking)
+    static let riding = RiveCharacterState(emotion: .happy, journeyPose: .riding)
+    static let waving = RiveCharacterState(emotion: .happy, journeyPose: .waving)
     static let idle = RiveCharacterState()
     static let happy = RiveCharacterState(emotion: .happy)
     static let celebrating = RiveCharacterState(emotion: .laugh)

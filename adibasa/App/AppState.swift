@@ -118,7 +118,15 @@ final class AppState {
     func updateMascot(_ mascot: PersonaCharacter) {
         localProgressStore.updateMascot(mascot)
         if let uid = authService.uid {
-            Task { try? await firestoreService.updatePersona(uid: uid, persona: mascot) }
+            let outfit = localProgressStore.user.mascotOutfit
+            Task { try? await firestoreService.updateMascotWardrobe(uid: uid, persona: mascot, outfit: outfit) }
+        }
+    }
+
+    func updateMascotWardrobe(mascot: PersonaCharacter, outfit: MascotOutfit) {
+        localProgressStore.updateMascotAndOutfit(persona: mascot, outfit: outfit)
+        if let uid = authService.uid {
+            Task { try? await firestoreService.updateMascotWardrobe(uid: uid, persona: mascot, outfit: outfit) }
         }
     }
 
@@ -146,6 +154,7 @@ final class AppState {
                 email: authService.email,
                 displayName: authService.displayName ?? localProgressStore.user.displayName,
                 persona: localProgressStore.user.personaCharacter,
+                outfit: localProgressStore.user.mascotOutfit,
                 localProgress: localProgressStore.user.progress
             )
             localProgressStore.replaceWithSyncedUser(synced)

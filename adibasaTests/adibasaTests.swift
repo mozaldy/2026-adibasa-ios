@@ -237,22 +237,29 @@ struct AdibasaV2Tests {
         #expect(dictStore.wordOfTheDay() != nil)
     }
 
-    // MARK: - 6. Rive Character Assets & Arekan Emotion Detector
+    // MARK: - 6. Rive Character Assets, Unified Mascots & Arekan Emotion Detector
 
-    @Test("All 7 rigged .riv assets resolve in the app bundle with exact artboard & state machine names")
+    @Test("Unified mascots.riv and 4 Ngobrol persona .riv assets resolve in the app bundle")
     func riveCharacterAssetsAndMappings() throws {
-        #expect(RiveCharacterAsset.allCases.count == 7)
+        // Unified dress-up mascot binary (`mascots.riv`)
+        #expect(RiveMascotSpec.artboardName == "Mascot")
+        #expect(RiveMascotSpec.stateMachineName == "ChatStateMachine")
+        let mascotURL = try #require(RiveMascotSpec.bundleURL(in: .main), "Missing bundled mascots.riv")
+        let mascotData = try Data(contentsOf: mascotURL)
+        #expect(mascotData.count > 50_000)
 
+        #expect(PersonaCharacter.adi.riveCharacterIndex == 0)
+        #expect(PersonaCharacter.rasonk.riveCharacterIndex == 1)
+        #expect(PersonaCharacter.king.riveCharacterIndex == 2)
+
+        // 4 separate Ngobrol human persona binaries
+        #expect(RiveCharacterAsset.allCases.count == 4)
         let expectedArtboards: [RiveCharacterAsset: String] = [
-            .adi: "Adi",
-            .rasonk: "Rasonk",
-            .king: "King",
             .wulan: "Wulan",
             .bima: "Bima",
             .cakRudi: "CakRudi",
             .sinta: "Sinta",
         ]
-
         for (asset, artboard) in expectedArtboards {
             #expect(asset.artboardName == artboard)
             #expect(asset.stateMachineName == "ChatStateMachine")
@@ -261,14 +268,72 @@ struct AdibasaV2Tests {
             #expect(data.count > 10_000)
         }
 
-        // Mascot and Ngobrol persona mappings
-        #expect(RiveCharacterAsset.from(mascot: .adi) == .adi)
-        #expect(RiveCharacterAsset.from(mascot: .rasonk) == .rasonk)
-        #expect(RiveCharacterAsset.from(mascot: .king) == .king)
         #expect(RiveCharacterAsset.from(personaId: "char_wulan") == .wulan)
         #expect(RiveCharacterAsset.from(personaId: "char_bima") == .bima)
         #expect(RiveCharacterAsset.from(personaId: "char_hendra_k") == .cakRudi)
         #expect(RiveCharacterAsset.from(personaId: "char_sinta") == .sinta)
+    }
+
+    @Test("MascotOutfit decodes legacy Android Firestore strings and encodes Android-compatible fields")
+    func mascotOutfitAndroidCompatibility() throws {
+        // Legacy Android document without rich v2 style/hex keys
+        let legacyAndroidUser: [String: Any] = [
+            "display_name": "Budi",
+            "persona_character": "Rasonk",
+            "persona_baju": "biru",
+            "persona_celana": "celana coklat",
+            "persona_sepatu": "hitam",
+            "progress": [:],
+        ]
+        let decodedLegacy = try FirestoreService.decodeAppUser(uid: "android-uid", data: legacyAndroidUser)
+        #expect(decodedLegacy.personaCharacter == .rasonk)
+        #expect(decodedLegacy.mascotOutfit.bajuStyle == .kaosPolos)
+        #expect(decodedLegacy.mascotOutfit.bajuColorHex == "#1565C0")
+        #expect(decodedLegacy.mascotOutfit.celanaStyle == .celanaSantai)
+        #expect(decodedLegacy.mascotOutfit.celanaColorHex == "#5A481B")
+        #expect(decodedLegacy.mascotOutfit.sepatuStyle == .sneakers)
+        #expect(decodedLegacy.mascotOutfit.sepatuColorHex == "#2B2623")
+
+        // Shorthand style:hex strings ("batik:#2E7D32")
+        let shorthandOutfit = MascotOutfit.decode(
+            legacyBaju: "batik:#2E7D32",
+            legacyCelana: "sarung:#5A481B",
+            legacySepatu: "sandal:#D32F2F",
+            bajuStyleRaw: nil, bajuColorRaw: nil,
+            celanaStyleRaw: nil, celanaColorRaw: nil,
+            sepatuStyleRaw: nil, sepatuColorRaw: nil
+        )
+        #expect(shorthandOutfit.bajuStyle == .kemejaBatik)
+        #expect(shorthandOutfit.bajuColorHex == "#2E7D32")
+        #expect(shorthandOutfit.celanaStyle == .sarungJawa)
+        #expect(shorthandOutfit.sepatuStyle == .sandalKulit)
+
+        // Rich v2 outfit writes BOTH rich keys AND legacy Android keys
+        let customOutfit = MascotOutfit(
+            bajuStyle: .jerseySuroboyo,
+            bajuColorHex: "#1565C0",
+            celanaStyle: .sarungJawa,
+            celanaColorHex: "#2B2623",
+            sepatuStyle: .tanpaSepatu,
+            sepatuColorHex: "#FAF5EC"
+        )
+        let fields = customOutfit.firestoreFields
+        #expect(fields["persona_baju"] as? String == "biru")
+        #expect(fields["persona_celana"] as? String == "celana hitam")
+        #expect(fields["persona_sepatu"] as? String == "tanpa sepatu")
+        #expect(fields["persona_baju_style"] as? Int == 3)
+        #expect(fields["persona_baju_color"] as? String == "#1565C0")
+        #expect(fields["persona_celana_style"] as? Int == 2)
+        #expect(fields["persona_sepatu_style"] as? Int == 0)
+
+        // Round-trip through FirestoreService.decodeAppUser
+        var roundTripDoc = fields
+        roundTripDoc["display_name"] = "Aldy"
+        roundTripDoc["persona_character"] = "King"
+        roundTripDoc["progress"] = [:]
+        let decodedRich = try FirestoreService.decodeAppUser(uid: "ios-uid", data: roundTripDoc)
+        #expect(decodedRich.personaCharacter == .king)
+        #expect(decodedRich.mascotOutfit == customOutfit)
     }
 
     @Test("ArekanEmotionDetector maps laugh, surprised, curious, happy, and neutral cues accurately")

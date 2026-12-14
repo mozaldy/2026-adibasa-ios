@@ -28,6 +28,7 @@ final class FirestoreService {
         email: String?,
         displayName: String,
         persona: PersonaCharacter,
+        outfit: MascotOutfit,
         localProgress: UserProgress
     ) async throws -> AppUser {
         let ref = userRef(uid: uid)
@@ -41,7 +42,7 @@ final class FirestoreService {
             return updated
         }
 
-        let payload: [String: Any] = [
+        var payload: [String: Any] = [
             "uid": uid,
             "email": email ?? "",
             "display_name": displayName,
@@ -52,6 +53,9 @@ final class FirestoreService {
             "last_login_at": FieldValue.serverTimestamp(),
             "progress": Self.encodeProgressDictionary(localProgress),
         ]
+        for (k, v) in outfit.firestoreFields {
+            payload[k] = v
+        }
         try await ref.setData(payload)
         return AppUser(
             uid: uid,
@@ -59,6 +63,7 @@ final class FirestoreService {
             displayName: displayName,
             isAnonymous: false,
             personaCharacter: persona,
+            mascotOutfit: outfit,
             progress: localProgress
         )
     }
@@ -68,6 +73,17 @@ final class FirestoreService {
             "persona_character": persona.rawValue,
             "updated_at": FieldValue.serverTimestamp(),
         ])
+    }
+
+    func updateMascotWardrobe(uid: String, persona: PersonaCharacter, outfit: MascotOutfit) async throws {
+        var updates: [String: Any] = [
+            "persona_character": persona.rawValue,
+            "updated_at": FieldValue.serverTimestamp(),
+        ]
+        for (k, v) in outfit.firestoreFields {
+            updates[k] = v
+        }
+        try await userRef(uid: uid).updateData(updates)
     }
 
     func updateDisplayName(uid: String, displayName: String) async throws {

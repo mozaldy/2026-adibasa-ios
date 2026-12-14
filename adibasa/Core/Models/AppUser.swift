@@ -9,6 +9,15 @@ nonisolated enum PersonaCharacter: String, CaseIterable, Codable, Identifiable, 
     var displayName: String { rawValue }
     var assetName: String { "Personas/\(rawValue)" }
 
+    /// Exact `character` numeric input in `mascots.riv` (`0` Adi, `1` Rasonk, `2` King).
+    var riveCharacterIndex: Int {
+        switch self {
+        case .adi: return 0
+        case .rasonk: return 1
+        case .king: return 2
+        }
+    }
+
     var tagline: String {
         switch self {
         case .adi: return "Petualang sing ceria"
@@ -38,6 +47,7 @@ nonisolated struct AppUser: Codable, Hashable, Identifiable, Sendable {
     var lastLoginAt: Date
     var isAdmin: Bool
     var personaCharacter: PersonaCharacter
+    var mascotOutfit: MascotOutfit
     var progress: UserProgress
 
     enum CodingKeys: String, CodingKey {
@@ -49,6 +59,17 @@ nonisolated struct AppUser: Codable, Hashable, Identifiable, Sendable {
         case lastLoginAt = "last_login_at"
         case isAdmin = "is_admin"
         case personaCharacter = "persona_character"
+        case mascotOutfit = "mascot_outfit"
+        // Android + Firestore flat wardrobe keys
+        case personaBaju = "persona_baju"
+        case personaCelana = "persona_celana"
+        case personaSepatu = "persona_sepatu"
+        case personaBajuStyle = "persona_baju_style"
+        case personaBajuColor = "persona_baju_color"
+        case personaCelanaStyle = "persona_celana_style"
+        case personaCelanaColor = "persona_celana_color"
+        case personaSepatuStyle = "persona_sepatu_style"
+        case personaSepatuColor = "persona_sepatu_color"
         case progress
     }
 
@@ -61,6 +82,7 @@ nonisolated struct AppUser: Codable, Hashable, Identifiable, Sendable {
         lastLoginAt: Date = Date(),
         isAdmin: Bool = false,
         personaCharacter: PersonaCharacter = .adi,
+        mascotOutfit: MascotOutfit = .default,
         progress: UserProgress = UserProgress()
     ) {
         self.uid = uid
@@ -71,6 +93,7 @@ nonisolated struct AppUser: Codable, Hashable, Identifiable, Sendable {
         self.lastLoginAt = lastLoginAt
         self.isAdmin = isAdmin
         self.personaCharacter = personaCharacter
+        self.mascotOutfit = mascotOutfit
         self.progress = progress
     }
 
@@ -85,6 +108,23 @@ nonisolated struct AppUser: Codable, Hashable, Identifiable, Sendable {
         self.isAdmin = try c.decodeIfPresent(Bool.self, forKey: .isAdmin) ?? false
         let rawPersona = try c.decodeIfPresent(String.self, forKey: .personaCharacter)
         self.personaCharacter = PersonaCharacter(fromFirestoreString: rawPersona)
+
+        if let nested = try c.decodeIfPresent(MascotOutfit.self, forKey: .mascotOutfit) {
+            self.mascotOutfit = nested
+        } else {
+            self.mascotOutfit = MascotOutfit.decode(
+                legacyBaju: try c.decodeIfPresent(String.self, forKey: .personaBaju),
+                legacyCelana: try c.decodeIfPresent(String.self, forKey: .personaCelana),
+                legacySepatu: try c.decodeIfPresent(String.self, forKey: .personaSepatu),
+                bajuStyleRaw: try c.decodeIfPresent(Int.self, forKey: .personaBajuStyle),
+                bajuColorRaw: try c.decodeIfPresent(String.self, forKey: .personaBajuColor),
+                celanaStyleRaw: try c.decodeIfPresent(Int.self, forKey: .personaCelanaStyle),
+                celanaColorRaw: try c.decodeIfPresent(String.self, forKey: .personaCelanaColor),
+                sepatuStyleRaw: try c.decodeIfPresent(Int.self, forKey: .personaSepatuStyle),
+                sepatuColorRaw: try c.decodeIfPresent(String.self, forKey: .personaSepatuColor)
+            )
+        }
+
         self.progress = try c.decodeIfPresent(UserProgress.self, forKey: .progress) ?? UserProgress()
     }
 
@@ -98,6 +138,7 @@ nonisolated struct AppUser: Codable, Hashable, Identifiable, Sendable {
         try c.encode(lastLoginAt, forKey: .lastLoginAt)
         try c.encode(isAdmin, forKey: .isAdmin)
         try c.encode(personaCharacter.rawValue, forKey: .personaCharacter)
+        try c.encode(mascotOutfit, forKey: .mascotOutfit)
         try c.encode(progress, forKey: .progress)
     }
 

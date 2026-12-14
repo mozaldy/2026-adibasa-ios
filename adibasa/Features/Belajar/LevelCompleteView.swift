@@ -24,8 +24,9 @@ struct LevelCompleteView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 22) {
-                RiveCharacterView(
-                    character: RiveCharacterAsset.from(mascot: appState.currentUser.personaCharacter),
+                RiveMascotView(
+                    character: appState.currentUser.personaCharacter,
+                    outfit: appState.currentUser.mascotOutfit,
                     state: earnedStars >= 3 ? .celebrating : .happy,
                     framing: .fullBody
                 )

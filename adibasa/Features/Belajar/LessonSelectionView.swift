@@ -74,8 +74,9 @@ struct LessonSelectionView: View {
                             let x = index.isMultiple(of: 2) ? 106.0 : 254.0
                             let y = 221.0 + 125.0 * CGFloat(index)
                             if current == index {
-                                RiveCharacterView(
-                                    character: RiveCharacterAsset.from(mascot: appState.currentUser.personaCharacter),
+                                RiveMascotView(
+                                    character: appState.currentUser.personaCharacter,
+                                    outfit: appState.currentUser.mascotOutfit,
                                     state: .happy,
                                     framing: .fullBody
                                 )

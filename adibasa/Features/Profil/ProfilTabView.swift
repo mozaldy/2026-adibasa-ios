@@ -5,6 +5,7 @@ struct ProfilTabView: View {
 
     @State private var showingAuthSheet = false
     @State private var showingPassport = false
+    @State private var showingDressUpSheet = false
     @State private var showingEditNameAlert = false
     @State private var editedName = ""
     @State private var showingSignOutAlert = false
@@ -35,6 +36,7 @@ struct ProfilTabView: View {
             .navigationTitle("Profil")
             .navigationBarTitleDisplayMode(.large)
             .sheet(isPresented: $showingPassport) { JourneyPassport() }
+            .sheet(isPresented: $showingDressUpSheet) { MascotDressUpSheet() }
             .sheet(isPresented: $showingAuthSheet) {
                 AccountAuthSheet()
             }
@@ -61,15 +63,23 @@ struct ProfilTabView: View {
     private var profileHeroCard: some View {
         AdibasaCard(padding: 18) {
             HStack(spacing: 16) {
-                ZStack {
-                    Circle().fill(AdibasaTheme.surfaceCream)
-                    RiveCharacterView(
-                        character: RiveCharacterAsset.from(mascot: user.personaCharacter),
-                        state: .happy,
-                        framing: .fullBody
-                    )
+                Button {
+                    Haptics.light()
+                    showingDressUpSheet = true
+                } label: {
+                    ZStack {
+                        Circle().fill(AdibasaTheme.surfaceCream)
+                        RiveMascotView(
+                            character: user.personaCharacter,
+                            outfit: user.mascotOutfit,
+                            state: .happy,
+                            framing: .fullBody
+                        )
+                    }
+                    .frame(width: 84, height: 84)
                 }
-                .frame(width: 80, height: 80)
+                .buttonStyle(.plain)
+                .accessibilityLabel("Ganti Karakter & Baju")
 
                 VStack(alignment: .leading, spacing: 5) {
                     HStack(spacing: 6) {
@@ -131,14 +141,28 @@ struct ProfilTabView: View {
         }
     }
 
-    // MARK: - Mascot Picker (Adi / Rasonk / King)
+    // MARK: - Mascot Picker & Dress-Up Studio (Adi / Rasonk / King)
 
     private var mascotPickerCard: some View {
         AdibasaCard(padding: 16) {
             VStack(alignment: .leading, spacing: 12) {
-                Text("Pilih Maskot Adibasa")
-                    .font(AdibasaTheme.subheading(16))
-                    .foregroundStyle(AdibasaTheme.brandBrown)
+                HStack {
+                    Text("Karakter & Baju")
+                        .font(AdibasaTheme.subheading(16))
+                        .foregroundStyle(AdibasaTheme.brandBrown)
+                    Spacer()
+                    Button {
+                        Haptics.light()
+                        showingDressUpSheet = true
+                    } label: {
+                        AdibasaTagPill(
+                            text: "Ganti Baju",
+                            icon: "tshirt.fill",
+                            tint: AdibasaTheme.brandGreen
+                        )
+                    }
+                    .buttonStyle(.plain)
+                }
 
                 HStack(spacing: 10) {
                     ForEach(PersonaCharacter.allCases) { mascot in
@@ -148,8 +172,9 @@ struct ProfilTabView: View {
                             appState.updateMascot(mascot)
                         } label: {
                             VStack(spacing: 6) {
-                                RiveCharacterView(
-                                    character: RiveCharacterAsset.from(mascot: mascot),
+                                RiveMascotView(
+                                    character: mascot,
+                                    outfit: user.mascotOutfit,
                                     state: isSelected ? .happy : .idle,
                                     framing: .fullBody
                                 )
@@ -172,6 +197,14 @@ struct ProfilTabView: View {
                         .buttonStyle(.plain)
                     }
                 }
+
+                Button {
+                    Haptics.light()
+                    showingDressUpSheet = true
+                } label: {
+                    Label("Ganti Karakter & Baju", systemImage: "sparkles")
+                }
+                .buttonStyle(AdibasaSecondaryButtonStyle())
             }
         }
     }

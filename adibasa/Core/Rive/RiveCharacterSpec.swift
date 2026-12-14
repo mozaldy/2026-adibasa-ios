@@ -1,6 +1,6 @@
 import Foundation
 
-/// Emotion indices defined by the shared `ChatStateMachine` across all 7 rigged Adibasa `.riv` files.
+/// Emotion indices defined by the shared `ChatStateMachine` across all rigged Adibasa `.riv` files.
 nonisolated enum RiveEmotion: Double, CaseIterable, Hashable, Sendable {
     case neutral = 0
     case happy = 1
@@ -23,28 +23,32 @@ nonisolated struct RiveCharacterState: Equatable, Hashable, Sendable {
     static let curious = RiveCharacterState(emotion: .curious)
 }
 
-/// Complete registry of all 7 rigged `.riv` characters shipped in `adibasa/Resources/Rive/`.
-nonisolated enum RiveCharacterAsset: String, CaseIterable, Identifiable, Hashable, Sendable {
-    // App Mascots
-    case adi
-    case rasonk
-    case king
+/// Unified dress-up mascot Rive specification (`adibasa/Resources/Rive/mascots.riv`).
+/// Supports all 3 playable mascots (`Adi`, `Rasonk`, `King`), wardrobe styles, and live Data Binding colors.
+nonisolated enum RiveMascotSpec {
+    static let resourceName = "mascots"
+    static let artboardName = "Mascot"
+    static let stateMachineName = "ChatStateMachine"
 
-    // Ngobrol Chat Personas
+    static func bundleURL(in bundle: Bundle = .main) -> URL? {
+        bundle.url(forResource: resourceName, withExtension: "riv", subdirectory: "Resources/Rive")
+            ?? bundle.url(forResource: resourceName, withExtension: "riv", subdirectory: "Rive")
+            ?? bundle.url(forResource: resourceName, withExtension: "riv")
+    }
+}
+
+/// Registry of the 4 rigged Ngobrol human persona `.riv` assets shipped in `adibasa/Resources/Rive/`.
+nonisolated enum RiveCharacterAsset: String, CaseIterable, Identifiable, Hashable, Sendable {
     case wulan
     case bima
     case cakRudi = "cak_rudi"
     case sinta
 
     var id: String { rawValue }
-
     var resourceName: String { rawValue }
 
     var artboardName: String {
         switch self {
-        case .adi: return "Adi"
-        case .rasonk: return "Rasonk"
-        case .king: return "King"
         case .wulan: return "Wulan"
         case .bima: return "Bima"
         case .cakRudi: return "CakRudi"
@@ -56,9 +60,6 @@ nonisolated enum RiveCharacterAsset: String, CaseIterable, Identifiable, Hashabl
 
     var displayName: String {
         switch self {
-        case .adi: return "Adi"
-        case .rasonk: return "Rasonk"
-        case .king: return "King"
         case .wulan: return "Wulan"
         case .bima: return "Bima"
         case .cakRudi: return "Cak Rudi"
@@ -71,15 +72,6 @@ nonisolated enum RiveCharacterAsset: String, CaseIterable, Identifiable, Hashabl
         bundle.url(forResource: resourceName, withExtension: "riv", subdirectory: "Resources/Rive")
             ?? bundle.url(forResource: resourceName, withExtension: "riv", subdirectory: "Rive")
             ?? bundle.url(forResource: resourceName, withExtension: "riv")
-    }
-
-    /// Maps a Profil / Belajar mascot to its rigged `.riv` asset.
-    static func from(mascot: PersonaCharacter) -> RiveCharacterAsset {
-        switch mascot {
-        case .adi: return .adi
-        case .rasonk: return .rasonk
-        case .king: return .king
-        }
     }
 
     /// Maps an `ArekanPersona` ID from `personas_arekan.json` to its rigged `.riv` asset.

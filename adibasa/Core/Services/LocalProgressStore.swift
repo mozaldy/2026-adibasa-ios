@@ -31,6 +31,17 @@ final class LocalProgressStore {
         persist()
     }
 
+    func updateMascotOutfit(_ outfit: MascotOutfit) {
+        user.mascotOutfit = outfit
+        persist()
+    }
+
+    func updateMascotAndOutfit(persona: PersonaCharacter, outfit: MascotOutfit) {
+        user.personaCharacter = persona
+        user.mascotOutfit = outfit
+        persist()
+    }
+
     @discardableResult
     func recordLessonCompletion(
         lessonId: String,
@@ -59,6 +70,7 @@ final class LocalProgressStore {
         var guest = AppUser.guest()
         guest.displayName = user.displayName
         guest.personaCharacter = user.personaCharacter
+        guest.mascotOutfit = user.mascotOutfit
         guest.progress = user.progress
         user = guest
         persist()

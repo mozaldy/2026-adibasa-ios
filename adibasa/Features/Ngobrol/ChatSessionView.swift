@@ -4,7 +4,6 @@ struct ChatSessionView: View {
     @Environment(AppState.self) private var appState
 
     let persona: ArekanPersona
-    let onOpenPersonaPicker: () -> Void
     let onOpenModelManager: () -> Void
 
     @State private var draftText = ""
@@ -145,6 +144,41 @@ struct ChatSessionView: View {
 
     private var personaHeroCard: some View {
         VStack(spacing: 16) {
+            // Compact 4-character quick switcher
+            HStack(spacing: 8) {
+                ForEach(appState.personaStore.allOptions) { option in
+                    let isSelected = option.id == persona.id
+                    Button {
+                        Haptics.light()
+                        appState.personaStore.selectPersona(option)
+                    } label: {
+                        VStack(spacing: 5) {
+                            PersonaAvatarBadge(
+                                name: option.name,
+                                accentHex: option.accentHex,
+                                size: 40
+                            )
+                            .overlay(
+                                Circle()
+                                    .strokeBorder(isSelected ? AdibasaTheme.brandGreen : .clear, lineWidth: 2.5)
+                                    .padding(-3)
+                            )
+                            Text(option.name)
+                                .font(.system(size: 11.5, weight: isSelected ? .bold : .medium, design: .rounded))
+                                .foregroundStyle(isSelected ? AdibasaTheme.brandBrown : AdibasaTheme.brandBrown.opacity(0.65))
+                                .lineLimit(1)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 8)
+                        .background(
+                            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                .fill(isSelected ? AdibasaTheme.surfaceCard : .clear)
+                        )
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+
             AdibasaCard(padding: 18) {
                 VStack(spacing: 12) {
                     PersonaAvatarBadge(
@@ -158,7 +192,7 @@ struct ChatSessionView: View {
                             .font(AdibasaTheme.displayTitle(24))
                             .foregroundStyle(AdibasaTheme.brandBrown)
 
-                        Text(persona.isDefaultAdibasa ? "Kanca Ngobrol Ngoko Arekan" : "\(persona.age) thn • \(persona.origin)")
+                        Text("\(persona.age) thn • \(persona.origin)")
                             .font(AdibasaTheme.caption(13))
                             .foregroundStyle(AdibasaTheme.brandBrown.opacity(0.68))
                     }
@@ -174,21 +208,16 @@ struct ChatSessionView: View {
 
                     HStack(spacing: 10) {
                         AdibasaTagPill(
-                            text: appState.modelManager.state.isReady ? "AI Lokal Siap" : "Perlu Unduh AI",
+                            text: appState.personaStore.vibeBadge(for: persona),
+                            icon: "sparkles",
+                            tint: AdibasaTheme.brandGreen
+                        )
+
+                        AdibasaTagPill(
+                            text: appState.modelManager.state.isReady ? "AI Offline Siap" : "Perlu Unduh AI",
                             icon: appState.modelManager.state.isReady ? "cpu.fill" : "arrow.down.circle",
                             tint: appState.modelManager.state.isReady ? AdibasaTheme.brandGreenDark : AdibasaTheme.bronze
                         )
-
-                        Button {
-                            onOpenPersonaPicker()
-                        } label: {
-                            AdibasaTagPill(
-                                text: "24 Karakter",
-                                icon: "person.2.fill",
-                                tint: AdibasaTheme.brandGreen
-                            )
-                        }
-                        .buttonStyle(.plain)
                     }
                     .padding(.top, 2)
                 }

@@ -91,7 +91,7 @@ struct AdibasaTagPill: View {
     }
 }
 
-/// Consistent deterministic warm avatar badge for the 24 Arekan personas.
+/// Consistent deterministic warm avatar badge for the Arekan personas.
 struct PersonaAvatarBadge: View {
     let name: String
     let accentHex: UInt

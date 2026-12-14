@@ -18,7 +18,6 @@ struct NgobrolTabView: View {
 
                 ChatSessionView(
                     persona: activePersona,
-                    onOpenPersonaPicker: { showingPersonaPicker = true },
                     onOpenModelManager: { showingModelSheet = true }
                 )
             }
@@ -77,7 +76,7 @@ struct NgobrolTabView: View {
                         Button {
                             showingPersonaPicker = true
                         } label: {
-                            Label("Ganti Kanca Ngobrol (24 Karakter)", systemImage: "person.2")
+                            Label("Ganti Kanca Ngobrol", systemImage: "person.2")
                         }
 
                         Button {

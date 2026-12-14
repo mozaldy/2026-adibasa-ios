@@ -1,7 +1,7 @@
 import Foundation
 
-/// Loads the 24 concrete Surabaya/Sidoarjo character cards from `personas_arekan.json`
-/// plus the default Adibasa companion, and provides natural starter prompts for each.
+/// Loads the 4 curated Surabaya/Sidoarjo character cards from `personas_arekan.json`
+/// and provides natural Ngoko Arekan starter prompts and vibe labels for each.
 @Observable
 final class PersonaStore {
     private(set) var personas: [ArekanPersona] = []
@@ -12,16 +12,16 @@ final class PersonaStore {
 
     init(defaults: UserDefaults = .standard, bundle: Bundle = .main) {
         self.defaults = defaults
-        self.selectedPersonaId = defaults.string(forKey: selectedKey) ?? "char_bima"
+        self.selectedPersonaId = defaults.string(forKey: selectedKey) ?? "char_wulan"
         loadFromBundle(bundle)
     }
 
     var allOptions: [ArekanPersona] {
-        [ArekanPersona.defaultAdibasa] + personas
+        personas.isEmpty ? [ArekanPersona.defaultAdibasa] : personas
     }
 
     var selectedPersona: ArekanPersona {
-        allOptions.first(where: { $0.id == selectedPersonaId }) ?? personas.first ?? .defaultAdibasa
+        allOptions.first(where: { $0.id == selectedPersonaId }) ?? allOptions.first ?? .defaultAdibasa
     }
 
     func selectPersona(_ persona: ArekanPersona) {
@@ -45,19 +45,43 @@ final class PersonaStore {
             return
         }
         self.personas = decoded
-        if !allOptions.contains(where: { $0.id == selectedPersonaId }), let first = decoded.first {
+        if !decoded.contains(where: { $0.id == selectedPersonaId }), let first = decoded.first {
             selectedPersonaId = first.id
+            defaults.set(first.id, forKey: selectedKey)
+        }
+    }
+
+    /// Short vibe label highlighting each character's distinct conversational style.
+    func vibeBadge(for persona: ArekanPersona) -> String {
+        switch persona.id {
+        case "char_wulan": return "Ramah Pemula"
+        case "char_bima": return "Santai & Warkop"
+        case "char_hendra_k": return "Kuliner & Bola"
+        case "char_sinta": return "Cerita & Kafe"
+        default: return "Ngoko Arekan"
         }
     }
 
     /// Persona-tailored starter prompts in authentic Ngoko Arekan so users can jump straight into chat.
     func starterPrompts(for persona: ArekanPersona) -> [String] {
         switch persona.id {
+        case "char_wulan":
+            return [
+                "Mbak Wulan, ajari aku sapaan Ngoko Arekan sing gampang kanggo pemula dong.",
+                "Lontong balap sing enak daerah Sidoarjo nang ndi yo, Mbak?",
+                "Tanaman hias sing gampang dirawat nang teras opo yo?",
+            ]
         case "char_bima":
             return [
                 "Rek, lagi nang warkop Cak Har ta? Piye skripsimu?",
                 "Malam iki push rank ML yuk, kowe biasa nganggo hero opo?",
                 "Suroboyo sore iki panas banget, enak ngopi nang ndi yo?",
+            ]
+        case "char_hendra_k":
+            return [
+                "Cak Rudi, warung penyetan rame ta bengi iki? Pesen lele goreng karo sambel terasi!",
+                "Nanti bengi Persebaya main, prediksimu menang piro Cak?",
+                "Rahasia sambel terasi ulek dadakan sing mantep opo, Cak?",
             ]
         case "char_sinta":
             return [
@@ -65,37 +89,11 @@ final class PersonaStore {
                 "Lagi nonton drakor opo saiki? Aku butuh tontonan santai.",
                 "Pengen ayam geprek sing pedes banget, enake pesen nang ndi?",
             ]
-        case "char_bagus":
-            return [
-                "Mas Bagus, kedai Seduh Santai bukak jam piro? Pengen ngopi Gayo.",
-                "Kamis bengi iki sido main badminton nang GOR Delta ta?",
-                "Aku lagi pengen ngrungokne band indie lokal, ono rekomendasi?",
-            ]
-        case "char_danang":
-            return [
-                "Cak Danang, bengkel rame ta dino iki? Motorku kok agak brebet.",
-                "Nanti bengi Persebaya main, kowe nobar nang ndi Cak?",
-                "Rawon sing paling mantep cedhak Wonokromo nang ndi yo?",
-            ]
-        case "char_wulan":
-            return [
-                "Mbak Wulan, ajari aku bedane basa Ngoko karo Krama sing simpel dong.",
-                "Lontong balap sing enak daerah Sidoarjo nang ndi yo, Mbak?",
-                "Tanaman hias sing gampang dirawat buat pemula opo yo?",
-            ]
         default:
-            if persona.isDefaultAdibasa {
-                return [
-                    "Halo rek! Piye kabare dino iki?",
-                    "Ajari aku sapaan khas Suroboyo sing akrab dong.",
-                    "Lagi bingung arep mangan opo bengi iki, enake opo yo?",
-                ]
-            }
-            let firstInterest = persona.interestTags.first ?? "keseharianmu"
             return [
-                "Halo \(persona.name)! Lagi sibuk opo dino iki?",
-                "Ceritakno dong soal \(firstInterest), aku penasaran!",
-                "Nang daerah \(persona.origin) enake nongkrong utawa mangan nang ndi?",
+                "Halo rek! Piye kabare dino iki?",
+                "Ajari aku sapaan khas Suroboyo sing akrab dong.",
+                "Lagi bingung arep mangan opo bengi iki, enake opo yo?",
             ]
         }
     }

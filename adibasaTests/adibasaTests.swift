@@ -212,12 +212,25 @@ struct AdibasaV2Tests {
 
     // MARK: - 5. Bundled Data Integrity
 
-    @Test("Bundled personas_arekan.json loads all 24 personas and kamus_jawa_indo.json loads entries")
+    @Test("Bundled personas_arekan.json loads the 4 curated characters and kamus_jawa_indo.json loads entries")
     @MainActor
     func bundledDataResourcesLoad() {
-        let personaStore = PersonaStore()
-        #expect(personaStore.personas.count == 24)
-        #expect(personaStore.personas.contains(where: { $0.name == "Bima" }))
+        let suiteName = "adibasa.personaTests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        // Simulate a stale saved persona ID from an older roster to verify graceful fallback
+        defaults.set("char_removed_legacy", forKey: "adibasa.v2.selectedPersonaId")
+
+        let personaStore = PersonaStore(defaults: defaults)
+        #expect(personaStore.personas.count == 4)
+        #expect(personaStore.personas.map(\.id) == ["char_wulan", "char_bima", "char_hendra_k", "char_sinta"])
+        #expect(personaStore.personas.map(\.name) == ["Wulan", "Bima", "Cak Rudi", "Sinta"])
+        #expect(personaStore.selectedPersona.id == "char_wulan")
+
+        for persona in personaStore.personas {
+            #expect(personaStore.starterPrompts(for: persona).count == 3)
+        }
 
         let dictStore = DictionaryStore()
         #expect(dictStore.entries.count > 1000)

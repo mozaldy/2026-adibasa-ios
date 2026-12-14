@@ -29,10 +29,10 @@ struct NgobrolTabView: View {
                         showingPersonaPicker = true
                     } label: {
                         HStack(spacing: 8) {
-                            PersonaAvatarBadge(
-                                name: activePersona.name,
-                                accentHex: activePersona.accentHex,
-                                size: 30
+                            RivePersonaAvatar(
+                                persona: activePersona,
+                                state: .idle,
+                                size: 32
                             )
                             VStack(alignment: .leading, spacing: 1) {
                                 HStack(spacing: 4) {

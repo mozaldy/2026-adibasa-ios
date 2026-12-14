@@ -48,10 +48,10 @@ struct PersonaPickerSheet: View {
         } label: {
             AdibasaCard(padding: 16) {
                 HStack(alignment: .top, spacing: 14) {
-                    PersonaAvatarBadge(
-                        name: persona.name,
-                        accentHex: persona.accentHex,
-                        size: 54
+                    RivePersonaAvatar(
+                        persona: persona,
+                        state: isSelected ? .happy : .idle,
+                        size: 58
                     )
 
                     VStack(alignment: .leading, spacing: 6) {

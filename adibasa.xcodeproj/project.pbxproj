@@ -10,6 +10,7 @@
 		358367D82F99B9CC00619861 /* FirebaseAuth in Frameworks */ = {isa = PBXBuildFile; productRef = 35AABB102FA985CC002F0DB6 /* FirebaseAuth */; };
 		358367D92F99B9CC00619861 /* FirebaseFirestore in Frameworks */ = {isa = PBXBuildFile; productRef = 35AABB112FA985CC002F0DB6 /* FirebaseFirestore */; };
 		358367DA2F99B9CC00619861 /* ConfettiSwiftUI in Frameworks */ = {isa = PBXBuildFile; productRef = 35AABB122FA985CC002F0DB6 /* ConfettiSwiftUI */; };
+		358367DB2F99B9CC00619861 /* RiveRuntime in Frameworks */ = {isa = PBXBuildFile; productRef = 35AABB132FA985CC002F0DB6 /* RiveRuntime */; };
 		35AA00022FA985CC002F0DB6 /* llama.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = 35AA00012FA985CC002F0DB6 /* llama.xcframework */; };
 		35AA00032FA985CC002F0DB6 /* llama.xcframework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 35AA00012FA985CC002F0DB6 /* llama.xcframework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
@@ -89,6 +90,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				35AA00022FA985CC002F0DB6 /* llama.xcframework in Frameworks */,
+				358367DB2F99B9CC00619861 /* RiveRuntime in Frameworks */,
 				358367DA2F99B9CC00619861 /* ConfettiSwiftUI in Frameworks */,
 				358367D92F99B9CC00619861 /* FirebaseFirestore in Frameworks */,
 				358367D82F99B9CC00619861 /* FirebaseAuth in Frameworks */,
@@ -157,6 +159,7 @@
 				35AABB102FA985CC002F0DB6 /* FirebaseAuth */,
 				35AABB112FA985CC002F0DB6 /* FirebaseFirestore */,
 				35AABB122FA985CC002F0DB6 /* ConfettiSwiftUI */,
+				35AABB132FA985CC002F0DB6 /* RiveRuntime */,
 			);
 			productName = adibasa;
 			productReference = 356E8FBC2F985CC3002F0DB6 /* adibasa.app */;
@@ -243,6 +246,7 @@
 			packageReferences = (
 				35AABB202FA985CC002F0DB6 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */,
 				35AABB212FA985CC002F0DB6 /* XCRemoteSwiftPackageReference "ConfettiSwiftUI" */,
+				35AABB222FA985CC002F0DB6 /* XCRemoteSwiftPackageReference "rive-ios" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 356E8FBD2F985CC3002F0DB6 /* Products */;
@@ -647,6 +651,14 @@
 				minimumVersion = 2.0.0;
 			};
 		};
+		35AABB222FA985CC002F0DB6 /* XCRemoteSwiftPackageReference "rive-ios" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/rive-app/rive-ios";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 6.30.0;
+			};
+		};
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
@@ -664,6 +676,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = 35AABB212FA985CC002F0DB6 /* XCRemoteSwiftPackageReference "ConfettiSwiftUI" */;
 			productName = ConfettiSwiftUI;
+		};
+		35AABB132FA985CC002F0DB6 /* RiveRuntime */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 35AABB222FA985CC002F0DB6 /* XCRemoteSwiftPackageReference "rive-ios" */;
+			productName = RiveRuntime;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

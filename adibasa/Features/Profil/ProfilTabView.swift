@@ -61,12 +61,15 @@ struct ProfilTabView: View {
     private var profileHeroCard: some View {
         AdibasaCard(padding: 18) {
             HStack(spacing: 16) {
-                Image(user.personaCharacter.assetName)
-                    .resizable()
-                    .scaledToFit()
-                    .frame(width: 72, height: 72)
-                    .padding(6)
-                    .background(Circle().fill(AdibasaTheme.surfaceCream))
+                ZStack {
+                    Circle().fill(AdibasaTheme.surfaceCream)
+                    RiveCharacterView(
+                        character: RiveCharacterAsset.from(mascot: user.personaCharacter),
+                        state: .happy,
+                        framing: .fullBody
+                    )
+                }
+                .frame(width: 80, height: 80)
 
                 VStack(alignment: .leading, spacing: 5) {
                     HStack(spacing: 6) {
@@ -145,10 +148,12 @@ struct ProfilTabView: View {
                             appState.updateMascot(mascot)
                         } label: {
                             VStack(spacing: 6) {
-                                Image(mascot.assetName)
-                                    .resizable()
-                                    .scaledToFit()
-                                    .frame(height: 58)
+                                RiveCharacterView(
+                                    character: RiveCharacterAsset.from(mascot: mascot),
+                                    state: isSelected ? .happy : .idle,
+                                    framing: .fullBody
+                                )
+                                .frame(width: 74, height: 74)
                                 Text(mascot.displayName)
                                     .font(AdibasaTheme.label(13))
                                     .foregroundStyle(AdibasaTheme.brandBrown)

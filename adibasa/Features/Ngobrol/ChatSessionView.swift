@@ -9,6 +9,8 @@ struct ChatSessionView: View {
     @State private var draftText = ""
     @State private var isGenerating = false
     @State private var isWarmingModel = false
+    @State private var characterEmotion: RiveEmotion = .neutral
+    @State private var emotionRelaxTask: Task<Void, Never>?
     @State private var generationTask: Task<Void, Never>?
     @State private var errorBanner: String?
     @State private var lookupWord: String?
@@ -16,6 +18,30 @@ struct ChatSessionView: View {
 
     private var messages: [ChatMessage] {
         appState.chatStore.messages(for: persona.id)
+    }
+
+    private var isStreamingReply: Bool {
+        isGenerating && !isWarmingModel
+    }
+
+    private var isUserTyping: Bool {
+        !isGenerating && !draftText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    private var liveCharacterState: RiveCharacterState {
+        RiveCharacterState(
+            isListening: isUserTyping,
+            isThinking: isWarmingModel,
+            isTalking: isStreamingReply,
+            emotion: characterEmotion
+        )
+    }
+
+    private var companionStatusText: String {
+        if isWarmingModel { return "Lagi mikir..." }
+        if isStreamingReply { return "Lagi njawab..." }
+        if isUserTyping { return "Ngrungokne..." }
+        return appState.personaStore.vibeBadge(for: persona)
     }
 
     var body: some View {
@@ -59,6 +85,61 @@ struct ChatSessionView: View {
                 .background(AdibasaTheme.destructiveBg)
             }
 
+            // Live animated character header while chatting
+            if !messages.isEmpty, let asset = RiveCharacterAsset.from(persona: persona) {
+                HStack(spacing: 12) {
+                    ZStack {
+                        Circle()
+                            .fill(AdibasaTheme.surfaceCream)
+                        RiveCharacterView(
+                            character: asset,
+                            state: liveCharacterState,
+                            framing: .bust
+                        )
+                        .clipShape(Circle())
+                    }
+                    .frame(width: 56, height: 56)
+                    .overlay(
+                        Circle()
+                            .strokeBorder(
+                                (isStreamingReply || isWarmingModel) ? AdibasaTheme.brandGreen : AdibasaTheme.outlineTan.opacity(0.45),
+                                lineWidth: (isStreamingReply || isWarmingModel) ? 2 : 1
+                            )
+                    )
+
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack(spacing: 6) {
+                            Text(persona.name)
+                                .font(AdibasaTheme.subheading(15))
+                                .foregroundStyle(AdibasaTheme.brandBrown)
+                            AdibasaTagPill(
+                                text: companionStatusText,
+                                icon: isWarmingModel ? "ellipsis" : (isStreamingReply ? "waveform" : (isUserTyping ? "ear" : "sparkles")),
+                                tint: (isStreamingReply || isWarmingModel) ? AdibasaTheme.brandGreen : AdibasaTheme.brandGreenDark
+                            )
+                        }
+                        Text("Ketuk kata Jawa ing chat kanggo ndeleng artine ing Kamus")
+                            .font(.caption2)
+                            .foregroundStyle(AdibasaTheme.brandBrown.opacity(0.62))
+                            .lineLimit(1)
+                    }
+                    Spacer()
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+                .background(
+                    RoundedRectangle(cornerRadius: 18, style: .continuous)
+                        .fill(AdibasaTheme.surfaceCard)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 18, style: .continuous)
+                        .strokeBorder(AdibasaTheme.outlineTan.opacity(0.32), lineWidth: 1)
+                )
+                .padding(.horizontal, 16)
+                .padding(.top, 6)
+                .padding(.bottom, 4)
+            }
+
             // Transcript or Empty Persona Welcome
             ScrollViewReader { proxy in
                 ScrollView {
@@ -67,16 +148,6 @@ struct ChatSessionView: View {
                             personaHeroCard
                                 .padding(.top, 8)
                         } else {
-                            // Subtle tap-word hint
-                            HStack(spacing: 6) {
-                                Image(systemName: "hand.tap")
-                                    .font(.caption2)
-                                Text("Ketuk kata Jawa apa wae ing chat kanggo ndeleng artine ing Kamus")
-                                    .font(.caption2)
-                            }
-                            .foregroundStyle(AdibasaTheme.brandBrown.opacity(0.55))
-                            .padding(.top, 6)
-
                             ForEach(messages) { message in
                                 ChatBubbleView(
                                     message: message,
@@ -125,6 +196,8 @@ struct ChatSessionView: View {
         }
         .onChange(of: persona.id) { _, _ in
             stopGeneration()
+            emotionRelaxTask?.cancel()
+            characterEmotion = .neutral
         }
         .sheet(item: Binding(
             get: { lookupWord.map { WordLookupItem(word: $0) } },
@@ -153,10 +226,10 @@ struct ChatSessionView: View {
                         appState.personaStore.selectPersona(option)
                     } label: {
                         VStack(spacing: 5) {
-                            PersonaAvatarBadge(
-                                name: option.name,
-                                accentHex: option.accentHex,
-                                size: 40
+                            RivePersonaAvatar(
+                                persona: option,
+                                state: isSelected ? .happy : .idle,
+                                size: 44
                             )
                             .overlay(
                                 Circle()
@@ -181,11 +254,25 @@ struct ChatSessionView: View {
 
             AdibasaCard(padding: 18) {
                 VStack(spacing: 12) {
-                    PersonaAvatarBadge(
-                        name: persona.name,
-                        accentHex: persona.accentHex,
-                        size: 64
-                    )
+                    if let asset = RiveCharacterAsset.from(persona: persona) {
+                        RiveCharacterView(
+                            character: asset,
+                            state: RiveCharacterState(
+                                isListening: isUserTyping,
+                                isThinking: isWarmingModel,
+                                isTalking: isStreamingReply,
+                                emotion: isUserTyping ? .curious : .happy
+                            ),
+                            framing: .fullBody
+                        )
+                        .frame(width: 148, height: 148)
+                    } else {
+                        PersonaAvatarBadge(
+                            name: persona.name,
+                            accentHex: persona.accentHex,
+                            size: 64
+                        )
+                    }
 
                     VStack(spacing: 4) {
                         Text(persona.name)
@@ -360,6 +447,8 @@ struct ChatSessionView: View {
 
         isGenerating = true
         isWarmingModel = true
+        emotionRelaxTask?.cancel()
+        characterEmotion = .neutral
 
         generationTask = Task {
             var accumulated = ""
@@ -377,6 +466,10 @@ struct ChatSessionView: View {
                     }
                     accumulated += piece
                     let cleaned = sanitizeModelOutput(accumulated)
+                    let detected = ArekanEmotionDetector.detect(from: cleaned)
+                    if detected != .neutral {
+                        characterEmotion = detected
+                    }
                     appState.chatStore.updateMessageText(
                         id: placeholder.id,
                         text: cleaned,
@@ -389,6 +482,8 @@ struct ChatSessionView: View {
                 if finalReply.isEmpty {
                     appState.chatStore.removeMessage(id: placeholder.id, personaId: personaId)
                 } else {
+                    characterEmotion = ArekanEmotionDetector.detect(from: finalReply)
+                    scheduleEmotionRelaxation()
                     appState.chatStore.updateMessageText(
                         id: placeholder.id,
                         text: finalReply,
@@ -419,6 +514,15 @@ struct ChatSessionView: View {
         appState.chatStore.saveNow()
         isWarmingModel = false
         isGenerating = false
+    }
+
+    private func scheduleEmotionRelaxation() {
+        emotionRelaxTask?.cancel()
+        emotionRelaxTask = Task {
+            try? await Task.sleep(for: .seconds(4.5))
+            guard !Task.isCancelled, !isGenerating else { return }
+            characterEmotion = .neutral
+        }
     }
 
     /// Strips any stray Gemma 4 channel tags if ever emitted.

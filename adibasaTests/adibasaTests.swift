@@ -236,4 +236,52 @@ struct AdibasaV2Tests {
         #expect(dictStore.entries.count > 1000)
         #expect(dictStore.wordOfTheDay() != nil)
     }
+
+    // MARK: - 6. Rive Character Assets & Arekan Emotion Detector
+
+    @Test("All 7 rigged .riv assets resolve in the app bundle with exact artboard & state machine names")
+    func riveCharacterAssetsAndMappings() throws {
+        #expect(RiveCharacterAsset.allCases.count == 7)
+
+        let expectedArtboards: [RiveCharacterAsset: String] = [
+            .adi: "Adi",
+            .rasonk: "Rasonk",
+            .king: "King",
+            .wulan: "Wulan",
+            .bima: "Bima",
+            .cakRudi: "CakRudi",
+            .sinta: "Sinta",
+        ]
+
+        for (asset, artboard) in expectedArtboards {
+            #expect(asset.artboardName == artboard)
+            #expect(asset.stateMachineName == "ChatStateMachine")
+            let url = try #require(asset.bundleURL(in: .main), "Missing bundled .riv for \(asset.rawValue)")
+            let data = try Data(contentsOf: url)
+            #expect(data.count > 10_000)
+        }
+
+        // Mascot and Ngobrol persona mappings
+        #expect(RiveCharacterAsset.from(mascot: .adi) == .adi)
+        #expect(RiveCharacterAsset.from(mascot: .rasonk) == .rasonk)
+        #expect(RiveCharacterAsset.from(mascot: .king) == .king)
+        #expect(RiveCharacterAsset.from(personaId: "char_wulan") == .wulan)
+        #expect(RiveCharacterAsset.from(personaId: "char_bima") == .bima)
+        #expect(RiveCharacterAsset.from(personaId: "char_hendra_k") == .cakRudi)
+        #expect(RiveCharacterAsset.from(personaId: "char_sinta") == .sinta)
+    }
+
+    @Test("ArekanEmotionDetector maps laugh, surprised, curious, happy, and neutral cues accurately")
+    func arekanEmotionDetectorCues() {
+        #expect(ArekanEmotionDetector.detect(from: "Wkwk iso ae kowe rek 😂") == .laugh)
+        #expect(ArekanEmotionDetector.detect(from: "Hehe lucu banget ceritamu") == .laugh)
+        #expect(ArekanEmotionDetector.detect(from: "Wah tenan ta? Seriusan iki!") == .surprised)
+        #expect(ArekanEmotionDetector.detect(from: "Waduh lali aku!!") == .surprised)
+        #expect(ArekanEmotionDetector.detect(from: "Piye kabare dino iki?") == .curious)
+        #expect(ArekanEmotionDetector.detect(from: "Kowe lagi nang ndi rek") == .curious)
+        #expect(ArekanEmotionDetector.detect(from: "Sip mantap, suwun yo rek!") == .happy)
+        #expect(ArekanEmotionDetector.detect(from: "Aku lagi ngopi nang warkop.") == .neutral)
+        // Ensure substring traps like "kopi" don't falsely trigger "opo" / "kok"
+        #expect(ArekanEmotionDetector.detect(from: "Kopi ireng nang kene biasa wae.") == .neutral)
+    }
 }

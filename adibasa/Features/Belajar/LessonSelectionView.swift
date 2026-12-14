@@ -74,15 +74,18 @@ struct LessonSelectionView: View {
                             let x = index.isMultiple(of: 2) ? 106.0 : 254.0
                             let y = 221.0 + 125.0 * CGFloat(index)
                             if current == index {
-                                Image("Personas/Adi")
-                                    .resizable().scaledToFit()
-                                    .frame(width: 62 * scale, height: 58 * scale)
-                                    .position(x: (x + (x < 180 ? 69 : -69)) * scale, y: (y + 10) * scale)
-                                    .accessibilityHidden(true)
-                                    .offset(x: arrived ? 0 : 120 * scale, y: arrived ? 0 : -78 * scale)
-                                    .opacity(arrived ? 1 : 0)
-                                    .animation(animate && unit.finishedCount(progress) == 0
-                                        ? .spring(duration: 0.55, bounce: 0.35).delay(0.85) : nil, value: arrived)
+                                RiveCharacterView(
+                                    character: RiveCharacterAsset.from(mascot: appState.currentUser.personaCharacter),
+                                    state: .happy,
+                                    framing: .fullBody
+                                )
+                                .frame(width: 68 * scale, height: 68 * scale)
+                                .position(x: (x + (x < 180 ? 69 : -69)) * scale, y: (y + 10) * scale)
+                                .accessibilityHidden(true)
+                                .offset(x: arrived ? 0 : 120 * scale, y: arrived ? 0 : -78 * scale)
+                                .opacity(arrived ? 1 : 0)
+                                .animation(animate && unit.finishedCount(progress) == 0
+                                    ? .spring(duration: 0.55, bounce: 0.35).delay(0.85) : nil, value: arrived)
                             }
                             pin(lesson, at: index)
                                 .position(x: x * scale, y: y * scale)

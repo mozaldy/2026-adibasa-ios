@@ -2,6 +2,8 @@ import ConfettiSwiftUI
 import SwiftUI
 
 struct LevelCompleteView: View {
+    @Environment(AppState.self) private var appState
+
     let lessonTitle: String
     let earnedStars: Int
     let starsDelta: Int
@@ -22,11 +24,13 @@ struct LevelCompleteView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 22) {
-                Image("Characters/badak_dapet_bintang")
-                    .resizable()
-                    .scaledToFit()
-                    .frame(height: 150)
-                    .padding(.top, 20)
+                RiveCharacterView(
+                    character: RiveCharacterAsset.from(mascot: appState.currentUser.personaCharacter),
+                    state: earnedStars >= 3 ? .celebrating : .happy,
+                    framing: .fullBody
+                )
+                .frame(width: 170, height: 170)
+                .padding(.top, 12)
 
                 VStack(spacing: 6) {
                     Text("Pelajaran Rampung!")

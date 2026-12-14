@@ -28,28 +28,21 @@ struct NgobrolTabView: View {
                         Haptics.light()
                         showingPersonaPicker = true
                     } label: {
-                        HStack(spacing: 8) {
-                            RivePersonaAvatar(
-                                persona: activePersona,
-                                state: .idle,
-                                size: 32
-                            )
-                            VStack(alignment: .leading, spacing: 1) {
-                                HStack(spacing: 4) {
-                                    Text(activePersona.name)
-                                        .font(AdibasaTheme.subheading(15))
-                                        .foregroundStyle(AdibasaTheme.brandBrown)
-                                    Image(systemName: "chevron.down")
-                                        .font(.system(size: 10, weight: .bold))
-                                        .foregroundStyle(AdibasaTheme.brandBrown.opacity(0.6))
-                                }
-                                Text(activePersona.origin)
-                                    .font(.system(size: 11, weight: .medium))
-                                    .foregroundStyle(AdibasaTheme.brandBrown.opacity(0.65))
-                                    .lineLimit(1)
+                        VStack(spacing: 1) {
+                            HStack(spacing: 4) {
+                                Text(activePersona.name)
+                                    .font(AdibasaTheme.subheading(16))
+                                    .foregroundStyle(AdibasaTheme.brandBrown)
+                                Image(systemName: "chevron.down")
+                                    .font(.system(size: 10, weight: .bold))
+                                    .foregroundStyle(AdibasaTheme.brandBrown.opacity(0.6))
                             }
+                            Text(activePersona.origin)
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundStyle(AdibasaTheme.brandBrown.opacity(0.65))
+                                .lineLimit(1)
                         }
-                        .padding(.horizontal, 6)
+                        .padding(.horizontal, 8)
                     }
                     .buttonStyle(.plain)
                 }

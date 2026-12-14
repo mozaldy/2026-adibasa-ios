@@ -37,13 +37,6 @@ struct ChatSessionView: View {
         )
     }
 
-    private var companionStatusText: String {
-        if isWarmingModel { return "Lagi mikir..." }
-        if isStreamingReply { return "Lagi njawab..." }
-        if isUserTyping { return "Ngrungokne..." }
-        return appState.personaStore.vibeBadge(for: persona)
-    }
-
     var body: some View {
         VStack(spacing: 0) {
             // Subtle offline AI status strip
@@ -85,59 +78,36 @@ struct ChatSessionView: View {
                 .background(AdibasaTheme.destructiveBg)
             }
 
-            // Live animated character header while chatting
+            // Large, clean, text-free animated character face stage while chatting
             if !messages.isEmpty, let asset = RiveCharacterAsset.from(persona: persona) {
-                HStack(spacing: 12) {
-                    ZStack {
-                        Circle()
-                            .fill(AdibasaTheme.surfaceCream)
-                        RiveCharacterView(
-                            character: asset,
-                            state: liveCharacterState,
-                            framing: .bust
-                        )
-                        .clipShape(Circle())
-                    }
-                    .frame(width: 56, height: 56)
-                    .overlay(
-                        Circle()
-                            .strokeBorder(
-                                (isStreamingReply || isWarmingModel) ? AdibasaTheme.brandGreen : AdibasaTheme.outlineTan.opacity(0.45),
-                                lineWidth: (isStreamingReply || isWarmingModel) ? 2 : 1
-                            )
-                    )
-
-                    VStack(alignment: .leading, spacing: 3) {
-                        HStack(spacing: 6) {
-                            Text(persona.name)
-                                .font(AdibasaTheme.subheading(15))
-                                .foregroundStyle(AdibasaTheme.brandBrown)
-                            AdibasaTagPill(
-                                text: companionStatusText,
-                                icon: isWarmingModel ? "ellipsis" : (isStreamingReply ? "waveform" : (isUserTyping ? "ear" : "sparkles")),
-                                tint: (isStreamingReply || isWarmingModel) ? AdibasaTheme.brandGreen : AdibasaTheme.brandGreenDark
-                            )
-                        }
-                        Text("Ketuk kata Jawa ing chat kanggo ndeleng artine ing Kamus")
-                            .font(.caption2)
-                            .foregroundStyle(AdibasaTheme.brandBrown.opacity(0.62))
-                            .lineLimit(1)
-                    }
-                    Spacer()
-                }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 8)
-                .background(
-                    RoundedRectangle(cornerRadius: 18, style: .continuous)
+                let isActive = isStreamingReply || isWarmingModel || isUserTyping
+                ZStack {
+                    Circle()
                         .fill(AdibasaTheme.surfaceCard)
-                )
+                    RiveCharacterView(
+                        character: asset,
+                        state: liveCharacterState,
+                        framing: .bust
+                    )
+                    .clipShape(Circle())
+                }
+                .frame(width: 136, height: 136)
                 .overlay(
-                    RoundedRectangle(cornerRadius: 18, style: .continuous)
-                        .strokeBorder(AdibasaTheme.outlineTan.opacity(0.32), lineWidth: 1)
+                    Circle()
+                        .strokeBorder(
+                            isActive ? AdibasaTheme.brandGreen : AdibasaTheme.outlineTan.opacity(0.38),
+                            lineWidth: isActive ? 2.5 : 1.25
+                        )
                 )
-                .padding(.horizontal, 16)
+                .shadow(
+                    color: (isActive ? AdibasaTheme.brandGreen : .black).opacity(isActive ? 0.22 : 0.10),
+                    radius: isActive ? 12 : 6,
+                    y: 4
+                )
                 .padding(.top, 6)
-                .padding(.bottom, 4)
+                .padding(.bottom, 10)
+                .animation(.easeInOut(duration: 0.2), value: isActive)
+                .accessibilityLabel(persona.name)
             }
 
             // Transcript or Empty Persona Welcome

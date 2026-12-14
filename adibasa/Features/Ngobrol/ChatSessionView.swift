@@ -82,26 +82,25 @@ struct ChatSessionView: View {
             if !messages.isEmpty, let asset = RiveCharacterAsset.from(persona: persona) {
                 let isActive = isStreamingReply || isWarmingModel || isUserTyping
                 ZStack {
-                    Circle()
-                        .fill(AdibasaTheme.surfaceCard)
+                    PersonaStageBackdrop(personaId: persona.id, showAtmosphere: true)
                     RiveCharacterView(
                         character: asset,
                         state: liveCharacterState,
                         framing: .bust
                     )
-                    .clipShape(Circle())
                 }
-                .frame(width: 136, height: 136)
+                .clipShape(Circle())
+                .frame(width: 140, height: 140)
                 .overlay(
                     Circle()
                         .strokeBorder(
-                            isActive ? AdibasaTheme.brandGreen : AdibasaTheme.outlineTan.opacity(0.38),
-                            lineWidth: isActive ? 2.5 : 1.25
+                            isActive ? AdibasaTheme.brandGreen : AdibasaTheme.outlineTan.opacity(0.42),
+                            lineWidth: isActive ? 2.5 : 1.5
                         )
                 )
                 .shadow(
-                    color: (isActive ? AdibasaTheme.brandGreen : .black).opacity(isActive ? 0.22 : 0.10),
-                    radius: isActive ? 12 : 6,
+                    color: (isActive ? AdibasaTheme.brandGreen : .black).opacity(isActive ? 0.24 : 0.14),
+                    radius: isActive ? 14 : 8,
                     y: 4
                 )
                 .padding(.top, 6)

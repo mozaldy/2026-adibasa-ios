@@ -70,10 +70,11 @@ struct ChatSessionView: View {
                 .background(AdibasaTheme.destructiveBg)
             }
 
-            // Landscape video-call character stage while chatting (text-free)
-            if ready, !messages.isEmpty, !isComposerFocused, !typeSize.isAccessibilitySize,
+            // Keep the live face outside the scrolling transcript, including the first draft.
+            if ready, isComposerFocused || (!messages.isEmpty && !typeSize.isAccessibilitySize),
                let asset = RiveCharacterAsset.from(persona: persona) {
                 let isActive = isStreamingReply || isWarmingModel || isUserTyping
+                let compactHeight: CGFloat = typeSize.isAccessibilitySize ? 80 : 112
                 ZStack {
                     PersonaStageBackdrop(personaId: persona.id, showAtmosphere: true, isLandscape: true)
                     RiveCharacterView(
@@ -83,7 +84,7 @@ struct ChatSessionView: View {
                     )
                 }
                 .frame(maxWidth: .infinity)
-                .frame(height: 188)
+                .frame(height: isComposerFocused ? compactHeight : 188)
                 .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
                 .overlay(
                     RoundedRectangle(cornerRadius: 24, style: .continuous)
@@ -97,6 +98,8 @@ struct ChatSessionView: View {
                     radius: isActive ? 14 : 8,
                     y: 4
                 )
+                .contentShape(Rectangle())
+                .onTapGesture { isComposerFocused = false }
                 .padding(.horizontal, 16)
                 .padding(.top, 6)
                 .padding(.bottom, 10)
@@ -108,7 +111,7 @@ struct ChatSessionView: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(spacing: 14) {
-                        if messages.isEmpty && (ready || draftText.isEmpty) {
+                        if messages.isEmpty && !isComposerFocused && (ready || draftText.isEmpty) {
                             welcome
                         }
                         if !ready {
@@ -171,6 +174,8 @@ struct ChatSessionView: View {
                     .padding(.horizontal, 16)
                     .padding(.bottom, 12)
                 }
+                .defaultScrollAnchor(messages.isEmpty ? nil : .bottom, for: .initialOffset)
+                .defaultScrollAnchor(followReplies && !messages.isEmpty ? .bottom : nil, for: .sizeChanges)
                 .scrollDismissesKeyboard(.interactively)
                 .onScrollPhaseChange { _, phase, context in
                     if phase == .interacting || phase == .idle {
@@ -201,9 +206,27 @@ struct ChatSessionView: View {
             }
 
             if ready {
-                composerBar
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 8)
+                HStack(alignment: .bottom, spacing: 8) {
+                    if isComposerFocused {
+                        Button {
+                            isComposerFocused = false
+                        } label: {
+                            Image(systemName: "keyboard.chevron.compact.down")
+                                .font(.title3)
+                                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                                .foregroundStyle(AdibasaTheme.brandBrown)
+                                .frame(width: 44, height: 44)
+                                .contentShape(Circle())
+                        }
+                        .buttonStyle(.plain)
+                        .glassEffect(.regular.interactive(), in: .circle)
+                        .padding(.bottom, 5)
+                        .accessibilityLabel("Sembunyikan papan ketik")
+                    }
+                    composerBar
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
             }
         }
         .alert("Ganti draf pesan?", isPresented: Binding(
@@ -324,7 +347,7 @@ struct ChatSessionView: View {
             TextField("Tulis pesan…", text: Binding(get: { draftText }, set: { draftText = $0 }), axis: .vertical)
                 .font(.body)
                 .foregroundStyle(AdibasaTheme.brandBrown)
-                .lineLimit(1...4)
+                .lineLimit(1...(typeSize.isAccessibilitySize ? 2 : 4))
                 .focused($isComposerFocused)
                 .padding(.vertical, 10)
                 .padding(.leading, 14)

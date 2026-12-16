@@ -5,10 +5,11 @@ struct WordLookupSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     let word: String
+    var sentence: String? = nil
     let onPracticeWord: (DictionaryEntry) -> Void
 
     var body: some View {
-        let lookup = appState.dictionaryStore.lookup(word: word)
+        let lookup = appState.dictionaryStore.lookup(word: word, inSentence: sentence)
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {

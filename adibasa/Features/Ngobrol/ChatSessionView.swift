@@ -23,8 +23,9 @@ struct ChatSessionView: View {
     @State private var emotionRelaxTask: Task<Void, Never>?
     @State private var generationTask: Task<Void, Never>?
     @State private var errorBanner: String?
-    @State private var lookupWord: String?
+    @State private var lookupRequest: WordLookupItem?
     @State private var practiceAfterLookup: CafeLesson.Reply?
+    @State private var guidedAfterLookup: GuidedPracticeRequest?
     @FocusState private var isComposerFocused: Bool
 
     private var messages: [ChatMessage] {
@@ -140,6 +141,19 @@ struct ChatSessionView: View {
                                 }
                             }
                             ModelSetupCard()
+                            Button("Latihan percakapan tanpa unduh") {
+                                let ctx = appState.learningCourse.learnerChatContext(for: appState.currentUser.progress)
+                                let targetId = ctx.weakSenseIds.first
+                                    ?? appState.learningCourse.units[appState.learningCourse.currentUnit(appState.currentUser.progress)].requiredSenseIds.first
+                                    ?? "ar.greeting.piye_kabare"
+                                appState.guidedPractice = GuidedPracticeRequest(
+                                    senseId: targetId,
+                                    partnerPersonaId: ctx.partnerPersonaId,
+                                    source: .guidedNgobrol
+                                )
+                            }
+                            .buttonStyle(AdibasaPrimaryButtonStyle())
+                            .accessibilityIdentifier("ngobrol.offlineGuidedPractice")
                             Button("Belajar dulu tanpa mengunduh") { appState.selectedTab = .belajar }
                                 .font(.headline)
                                 .frame(minHeight: 44)
@@ -161,7 +175,7 @@ struct ChatSessionView: View {
                                     dictionaryStore: appState.dictionaryStore,
                                     onTapWord: { tapped in
                                         Haptics.light()
-                                        lookupWord = tapped
+                                        lookupRequest = WordLookupItem(word: tapped, sentence: message.text)
                                     }
                                 )
                                 .id(message.id)
@@ -260,19 +274,23 @@ struct ChatSessionView: View {
             emotionRelaxTask?.cancel()
             characterEmotion = .neutral
         }
-        .sheet(item: Binding(
-            get: { lookupWord.map { WordLookupItem(word: $0) } },
-            set: { lookupWord = $0?.word }
-        ), onDismiss: {
+        .sheet(item: $lookupRequest, onDismiss: {
             if let practiceAfterLookup {
                 appState.cafePractice = practiceAfterLookup
                 self.practiceAfterLookup = nil
+            } else if let guidedAfterLookup {
+                appState.guidedPractice = guidedAfterLookup
+                self.guidedAfterLookup = nil
             }
         }) { item in
-            WordLookupSheet(word: item.word) { entry in
-                lookupWord = nil
+            WordLookupSheet(word: item.word, sentence: item.sentence) { entry in
+                lookupRequest = nil
                 if let goal = CafeLesson.practice(for: entry.id) {
                     practiceAfterLookup = goal
+                    return
+                }
+                if let sense = appState.dictionaryStore.resolvedSense(for: entry), sense.practiceCard != nil {
+                    guidedAfterLookup = GuidedPracticeRequest(senseId: sense.id, source: .guidedNgobrol)
                     return
                 }
                 suggest("Rek, tulung gawekna conto ukara liyane nganggo tembung \"\(entry.word)\" (\(entry.definition)) dong!")
@@ -443,6 +461,7 @@ struct ChatSessionView: View {
 
         let facts = appState.chatStore.userFacts
         let settings = appState.chatStore.generationSettings
+        let learnerContext = appState.learningCourse.learnerChatContext(for: appState.currentUser.progress)
 
         isGenerating = true
         isWarmingModel = true
@@ -457,7 +476,8 @@ struct ChatSessionView: View {
                     persona: activePersona,
                     userFacts: facts,
                     conversationHistory: historySnapshot,
-                    settings: settings
+                    settings: settings,
+                    learnerContext: learnerContext
                 )
                 for try await piece in stream {
                     if isWarmingModel {
@@ -637,5 +657,6 @@ private struct ChatBubbleView: View {
 
 private struct WordLookupItem: Identifiable {
     let word: String
-    var id: String { word }
+    let sentence: String?
+    var id: String { "\(word)|\(sentence ?? "")" }
 }

@@ -10,15 +10,17 @@ struct KamusTabView: View {
     @State private var selectedFilter: DictionaryFilter = .all
     @State private var selectedEntry: DictionaryEntry?
     @State private var practiceAfterDismiss: DictionaryEntry?
+    @State private var activeReviewLesson: Lesson?
 
     private var store: DictionaryStore { appState.dictionaryStore }
     private var progress: UserProgress { appState.currentUser.progress }
     private var query: String { searchText.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     var body: some View {
-        let learned = store.learnedEntries(for: progress.learnedWords)
+        let learned = store.learnedEntries(for: progress)
         let entries = store.filteredEntries(query: query, filter: selectedFilter,
                                             in: scope == .learned ? learned : nil)
+        let dueSenseIds = progress.dueReviewSenseIds()
         NavigationStack {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 12) {
@@ -28,6 +30,9 @@ struct KamusTabView: View {
                     } else if scope == .learned && learned.isEmpty && query.isEmpty {
                         firstLesson
                     } else {
+                        if scope == .learned && query.isEmpty && selectedFilter == .all && !dueSenseIds.isEmpty {
+                            dueReviewCard(senseIds: dueSenseIds)
+                        }
                         resultsHeader(count: entries.count)
                         if entries.isEmpty {
                             emptyResults
@@ -96,6 +101,44 @@ struct KamusTabView: View {
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
             }
+            .fullScreenCover(item: $activeReviewLesson) { review in
+                ChallengeRunnerView(
+                    lesson: review,
+                    practiceOnly: true,
+                    evidenceSource: .spacedReview
+                )
+            }
+        }
+    }
+
+    private func dueReviewCard(senseIds: [String]) -> some View {
+        let preview = senseIds.prefix(4).compactMap { VocabularyCatalog.sense(for: $0)?.form }
+        return AdibasaCard(padding: 14) {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Label("Perlu diulang", systemImage: "arrow.clockwise.circle.fill")
+                        .font(.subheadline.bold())
+                        .foregroundStyle(AdibasaTheme.brandGreenDark)
+                    Spacer()
+                    Text("\(senseIds.count) kata")
+                        .font(.caption.bold().monospacedDigit())
+                        .foregroundStyle(AdibasaTheme.secondaryInk)
+                }
+                if !preview.isEmpty {
+                    Text(preview.joined(separator: " · ") + (senseIds.count > 4 ? " · +\(senseIds.count - 4) lagi" : ""))
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(AdibasaTheme.brandBrown)
+                }
+                if let reviewLesson = appState.learningCourse.spacedReviewLesson(for: progress) {
+                    Button("Mulai ulasan singkat") {
+                        Haptics.light()
+                        activeReviewLesson = reviewLesson
+                    }
+                    .buttonStyle(AdibasaPrimaryButtonStyle())
+                    .accessibilityIdentifier("kamus.startReview")
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
@@ -188,8 +231,24 @@ struct KamusTabView: View {
                 selectedEntry = entry
             } label: {
                 VStack(alignment: .leading, spacing: 5) {
-                    Text(entry.word)
-                        .font(featured ? AdibasaTheme.displayTitle : AdibasaTheme.word)
+                    HStack(spacing: 6) {
+                        Text(entry.word)
+                            .font(featured ? AdibasaTheme.displayTitle : AdibasaTheme.word)
+                        if scope == .learned, let sense = store.resolvedSense(for: entry) {
+                            let record = progress.masteryRecord(for: sense.id)
+                            if record.isIntroduced {
+                                Text(record.status.badgeText)
+                                    .font(.caption2.bold())
+                                    .foregroundStyle(record.isMastered ? AdibasaTheme.successText : AdibasaTheme.brandGreenDark)
+                                    .padding(.horizontal, 7)
+                                    .padding(.vertical, 3)
+                                    .background(
+                                        (record.isMastered ? AdibasaTheme.successBackground : AdibasaTheme.brandGreen.opacity(0.14)),
+                                        in: Capsule()
+                                    )
+                            }
+                        }
+                    }
                     let count = store.meanings(of: entry).count
                     if scope == .dictionary {
                         Text(count > 1 ? "\(entry.registerBadge) · \(count) arti" : entry.registerBadge)

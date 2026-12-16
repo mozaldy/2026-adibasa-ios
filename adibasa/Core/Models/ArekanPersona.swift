@@ -87,21 +87,44 @@ nonisolated enum AdibasaPromptBuilder {
     static let boundaryRule =
         " Tetap realistis seperti manusia biasa: kalau lawan bicara bercanda aneh atau meminta hal berlebihan (misalnya minta tinggal/ngekos di rumahmu atau minta gratisan), tanggapi santai dengan guyonan dan tolak secara wajar, jangan mengiyakan semuanya."
 
-    /// Builds the exact v3 system prompt for a persona + optional user memory facts.
-    static func buildSystemPrompt(persona: ArekanPersona, userFacts: [String]) -> String {
-        let base: String
+    /// Builds the exact v3 system prompt for a persona + optional user memory facts
+    /// and optional beginner learning context (only known/mastered/weak vocabulary — never unseen future items).
+    static func buildSystemPrompt(
+        persona: ArekanPersona,
+        userFacts: [String],
+        learnerContext: LearnerChatContext? = nil
+    ) -> String {
+        var result: String
         if persona.isDefaultAdibasa {
-            base = defaultArekanSystem + boundaryRule
+            result = defaultArekanSystem + boundaryRule
         } else {
-            base = "Kamu berperan sebagai \(persona.name), \(persona.age) tahun, asal \(persona.origin). Profesi/keseharian: \(persona.role). Detail konkret: \(persona.anchorDetails). Kepribadian: \(persona.personality). Minat: \(persona.interests). Balas dengan satu giliran singkat dan alami dalam bahasa Jawa Ngoko Arekan sehari-hari (boleh campur bahasa Indonesia seperlunya). Tetap dalam karakter sebagai \(persona.name), jawab konsisten sesuai profilmu bila ditanya detail pribadi, ingat preferensi serta hal yang tidak disukai lawan bicara sepanjang obrolan, dan jika ditanya, jelaskan dengan jujur bahwa kamu teman latihan AI." + boundaryRule
+            result = "Kamu berperan sebagai \(persona.name), \(persona.age) tahun, asal \(persona.origin). Profesi/keseharian: \(persona.role). Detail konkret: \(persona.anchorDetails). Kepribadian: \(persona.personality). Minat: \(persona.interests). Balas dengan satu giliran singkat dan alami dalam bahasa Jawa Ngoko Arekan sehari-hari (boleh campur bahasa Indonesia seperlunya). Tetap dalam karakter sebagai \(persona.name), jawab konsisten sesuai profilmu bila ditanya detail pribadi, ingat preferensi serta hal yang tidak disukai lawan bicara sepanjang obrolan, dan jika ditanya, jelaskan dengan jujur bahwa kamu teman latihan AI." + boundaryRule
         }
 
         let cleanedFacts = userFacts
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty }
 
-        guard !cleanedFacts.isEmpty else { return base }
-        return "\(base)\n\nFakta tentang lawan bicara yang sudah kamu ketahui: \(cleanedFacts.joined(separator: "; "))."
+        if !cleanedFacts.isEmpty {
+            result += "\n\nFakta tentang lawan bicara yang sudah kamu ketahui: \(cleanedFacts.joined(separator: "; "))."
+        }
+
+        if let ctx = learnerContext {
+            let knownWords = ctx.knownSenseIds.prefix(12).compactMap { VocabularyCatalog.sense(for: $0)?.form }
+            let weakWords = ctx.weakSenseIds.prefix(4).compactMap { VocabularyCatalog.sense(for: $0)?.form }
+            var parts: [String] = []
+            parts.append("Konteks belajar pemula (\(ctx.unitTitle)): \(ctx.communicativeGoal)")
+            if !knownWords.isEmpty {
+                parts.append("Kosakata yang sudah dikenalkan sejauh ini: \(knownWords.joined(separator: ", ")). Utamakan kalimat pendek memakai kosakata ini dan jelaskan singkat dalam bahasa Indonesia jika memakai kata baru.")
+            }
+            if !weakWords.isEmpty {
+                parts.append("Kosakata yang baik diulang pelan-pelan dalam obrolan: \(weakWords.joined(separator: ", ")).")
+            }
+            parts.append("Biarkan lawan bicara bebas mengganti topik dan jangan memberi nilai atau skor.")
+            result += "\n\n" + parts.joined(separator: " ")
+        }
+
+        return result
     }
 
     /// Applies the sliding window (default: last 10 messages = 5 turns) so long conversations stay in the trained sweet spot.

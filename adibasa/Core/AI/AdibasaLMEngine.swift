@@ -125,7 +125,8 @@ actor AdibasaLMEngine {
         persona: ArekanPersona,
         userFacts: [String],
         conversationHistory: [ChatMessage],
-        settings: GenerationSettings
+        settings: GenerationSettings,
+        learnerContext: LearnerChatContext? = nil
     ) -> AsyncThrowingStream<String, Error> {
         AsyncThrowingStream { continuation in
             let task = Task {
@@ -136,6 +137,7 @@ actor AdibasaLMEngine {
                         userFacts: userFacts,
                         conversationHistory: conversationHistory,
                         settings: settings,
+                        learnerContext: learnerContext,
                         onToken: { chunk in
                             continuation.yield(chunk)
                         }
@@ -158,6 +160,7 @@ actor AdibasaLMEngine {
         userFacts: [String],
         conversationHistory: [ChatMessage],
         settings: GenerationSettings,
+        learnerContext: LearnerChatContext?,
         onToken: (String) -> Void
     ) throws {
         shouldCancelGeneration = false
@@ -175,8 +178,12 @@ actor AdibasaLMEngine {
             llama_memory_clear(mem, true)
         }
 
-        // 1. Build exact v3 system prompt + sliding window + canonical Gemma 4 non-thinking prompt
-        let systemPrompt = AdibasaPromptBuilder.buildSystemPrompt(persona: persona, userFacts: userFacts)
+        // 1. Build exact v3 system prompt + learner context + sliding window + canonical Gemma 4 non-thinking prompt
+        let systemPrompt = AdibasaPromptBuilder.buildSystemPrompt(
+            persona: persona,
+            userFacts: userFacts,
+            learnerContext: learnerContext
+        )
         let windowed = AdibasaPromptBuilder.windowedMessages(
             conversationHistory,
             maxMessages: settings.contextWindowMessages

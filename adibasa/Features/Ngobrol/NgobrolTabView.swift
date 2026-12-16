@@ -65,6 +65,17 @@ struct NgobrolTabView: View {
 
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
+                        Button("Latihan percakapan (offline)", systemImage: "text.bubble") {
+                            let ctx = appState.learningCourse.learnerChatContext(for: appState.currentUser.progress)
+                            let targetId = ctx.weakSenseIds.first
+                                ?? appState.learningCourse.units[appState.learningCourse.currentUnit(appState.currentUser.progress)].requiredSenseIds.first
+                                ?? "ar.greeting.piye_kabare"
+                            appState.guidedPractice = GuidedPracticeRequest(
+                                senseId: targetId,
+                                partnerPersonaId: ctx.partnerPersonaId,
+                                source: .guidedNgobrol
+                            )
+                        }
                         Button("Latihan di kafe", systemImage: "cup.and.saucer") {
                             appState.cafePractice = .notYet
                         }
@@ -101,7 +112,14 @@ struct NgobrolTabView: View {
                 }
             }
             .fullScreenCover(item: $state.cafePractice) { goal in
-                ChallengeRunnerView(lesson: CafeLesson.practiceLesson(goal), practiceOnly: true)
+                ChallengeRunnerView(
+                    lesson: CafeLesson.practiceLesson(goal),
+                    practiceOnly: true,
+                    evidenceSource: .guidedNgobrol
+                )
+            }
+            .fullScreenCover(item: $state.guidedPractice) { request in
+                GuidedPracticeSheet(request: request)
             }
             .sheet(isPresented: $showingPersonaPicker) {
                 PersonaPickerSheet()

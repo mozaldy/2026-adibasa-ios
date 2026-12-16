@@ -30,7 +30,7 @@ nonisolated struct LearningCourse: Sendable {
                 (section, unit, OfflineStarterCurriculum.lessons(for: unit.id))
             }
         }
-        return assemble(entries, isOffline: true)
+        return assemble(entries, isOffline: true).includingCafe()
     }()
 
     typealias Entry = (section: LearningSection, unit: LearningUnit, lessons: [Lesson])
@@ -64,16 +64,64 @@ extension JourneyUnit {
     }
 
     func isFinished(_ progress: UserProgress) -> Bool {
-        !lessons.isEmpty && finishedCount(progress) == lessons.count
+        // Completing the published route before the café was added earned
+        // a passport stamp. Keep that stamp without manufacturing a result,
+        // only when a later original lesson in the unit is already complete.
+        !lessons.isEmpty && lessons.indices.allSatisfy { index in
+            progress.lessonProgress[lessons[index].id] != nil ||
+                isLegacyBypassedCafe(at: index, progress: progress)
+        }
     }
 
     func nextLesson(_ progress: UserProgress) -> Int {
-        lessons.firstIndex { progress.lessonProgress[$0.id] == nil } ?? 0
+        lessons.indices.first { index in
+            progress.lessonProgress[lessons[index].id] == nil &&
+                !isLegacyBypassedCafe(at: index, progress: progress)
+        } ?? lessons.firstIndex { progress.lessonProgress[$0.id] == nil } ?? 0
+    }
+
+    func isLessonLocked(at index: Int, progress: UserProgress) -> Bool {
+        guard lessons.indices.contains(index), index > 0 else { return false }
+        guard progress.lessonProgress[lessons[index].id] == nil else { return false }
+        var previous = index - 1
+        while previous >= 0 && isLegacyBypassedCafe(at: previous, progress: progress) {
+            previous -= 1
+        }
+        guard previous >= 0 else { return false }
+        return progress.lessonProgress[lessons[previous].id] == nil
+    }
+
+    private func isLegacyBypassedCafe(at index: Int, progress: UserProgress) -> Bool {
+        guard lessons.indices.contains(index), lessons[index].id == CafeLesson.id else {
+            return false
+        }
+        return lessons.dropFirst(index + 1).contains {
+            $0.id != CafeLesson.id && progress.lessonProgress[$0.id] != nil
+        }
     }
 }
 
 extension LearningCourse {
     func currentUnit(_ progress: UserProgress) -> Int {
-        units.firstIndex { !$0.isFinished(progress) } ?? max(0, units.count - 1)
+        units.indices.first { index in
+            !isUnitFinished(at: index, progress: progress)
+        } ?? max(0, units.count - 1)
+    }
+
+    func isUnitFinished(at index: Int, progress: UserProgress) -> Bool {
+        guard units.indices.contains(index) else { return false }
+        let unit = units[index]
+        if unit.isFinished(progress) { return true }
+        guard unit.lessons.contains(where: { $0.id != CafeLesson.id }),
+              unit.lessons.allSatisfy({
+                  progress.lessonProgress[$0.id] != nil || $0.id == CafeLesson.id
+              }) else {
+            return false
+        }
+        return units.dropFirst(index + 1).contains { laterUnit in
+            laterUnit.lessons.contains {
+                $0.id != CafeLesson.id && progress.lessonProgress[$0.id] != nil
+            }
+        }
     }
 }

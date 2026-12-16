@@ -15,6 +15,7 @@ enum AppTab: Hashable {
 final class AppState {
     var selectedTab: AppTab = .ngobrol
     var pendingChatDraft: String?
+    var cafePractice: CafeLesson.Reply?
     private(set) var learningCourse = LearningCourse.starter
     private(set) var loadingCourse = false
     private var courseLoaded = false
@@ -26,7 +27,7 @@ final class AppState {
         let course = await firestoreService.loadLearningCourse()
         guard !Task.isCancelled else { return }
         courseLoaded = true
-        if !course.isOffline { learningCourse = course }
+        if !course.isOffline { learningCourse = course.includingCafe() }
     }
 
     let authService: AuthService
@@ -82,7 +83,14 @@ final class AppState {
     // MARK: - Cross-Tab Bridge ("Latih di Ngobrol" from Kamus)
 
     func practiceWordInNgobrol(_ entry: DictionaryEntry) {
-        pendingChatDraft = "Rek, ajari aku nganggo tembung \"\(entry.word)\" (\(entry.definition)) ing obrolan sedina-dina dong!"
+        if let goal = CafeLesson.practice(for: entry.id) {
+            cafePractice = goal
+            selectedTab = .ngobrol
+            Haptics.light()
+            return
+        }
+        let meaning = entry.definition.isEmpty ? "" : " (\(entry.definition))"
+        pendingChatDraft = "Rek, ajari aku nganggo tembung \"\(entry.word)\"\(meaning) ing obrolan sedina-dina dong!"
         selectedTab = .ngobrol
         Haptics.light()
     }

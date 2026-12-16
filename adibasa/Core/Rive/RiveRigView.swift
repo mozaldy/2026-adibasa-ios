@@ -3,6 +3,7 @@ import SwiftUI
 
 enum RiveSubject: Equatable {
     case persona(RiveCharacterAsset)
+    case cafeWulan
     case mascot(PersonaCharacter, MascotOutfit)
 }
 
@@ -20,6 +21,10 @@ final class RiveRigController {
             url = asset.bundleURL()
             artboard = asset.artboardName
             machine = asset.stateMachineName
+        case .cafeWulan:
+            url = RiveCharacterAsset.rigURL("wulan_cafe")
+            artboard = RiveCharacterAsset.wulan.artboardName
+            machine = RiveCharacterAsset.wulan.stateMachineName
         case .mascot:
             url = RiveMascotSpec.bundleURL()
             artboard = RiveMascotSpec.artboardName
@@ -42,7 +47,11 @@ final class RiveRigController {
         machine.getBool("isThinking").setValue(state.isThinking)
         machine.getBool("isTalking").setValue(state.isTalking)
         machine.getNumber("emotion").setValue(Float(state.emotion.rawValue))
-        machine.getNumber("journeyPose").setValue(Float(state.journeyPose.rawValue))
+        if subject == .cafeWulan {
+            machine.getBool("isSipping").setValue(state.isSipping)
+        } else {
+            machine.getNumber("journeyPose").setValue(Float(state.journeyPose.rawValue))
+        }
         if case let .mascot(character, outfit) = subject {
             machine.getNumber("character").setValue(Float(character.riveCharacterIndex))
             machine.getNumber("bajuStyle").setValue(Float(outfit.bajuStyle.rawValue))
@@ -56,7 +65,7 @@ final class RiveRigController {
         if !moving {
             // Resolve the 120–180 ms pose and expression blends in one static render.
             player.riveView?.advance(delta: 0)
-            player.riveView?.advance(delta: 0.2)
+            player.riveView?.advance(delta: subject == .cafeWulan ? 0.6 : 0.2)
         }
     }
 

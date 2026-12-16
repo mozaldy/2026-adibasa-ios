@@ -66,13 +66,24 @@ struct WordMeanings: View {
             ForEach(ordered, id: \.self) { meaning in
                 AdibasaCard {
                     VStack(alignment: .leading, spacing: 12) {
-                        Text(([meaning.registerBadge] + meaning.partOfSpeechLabels).joined(separator: " · "))
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(AdibasaTheme.brandGreenDark)
-                        Text(meaning.definition).font(.body.weight(.medium))
+                        if meaning.definition.isEmpty {
+                            Text("Arti kata ini belum tersedia di kamus.")
+                                .foregroundStyle(AdibasaTheme.secondaryInk)
+                        } else {
+                            Text(([meaning.registerBadge] + meaning.partOfSpeechLabels).joined(separator: " · "))
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(AdibasaTheme.brandGreenDark)
+                            Text(meaning.definition).font(.body.weight(.medium))
+                        }
                         if !meaning.exampleSentence.isEmpty {
                             Text("“\(meaning.exampleSentence)”")
                                 .font(.system(.body, design: .serif).italic())
+                                .foregroundStyle(AdibasaTheme.secondaryInk)
+                        }
+                        if let scene = CafeLesson.replay(for: meaning.id) {
+                            CafeSceneView(scene: scene)
+                            Text(scene.explanation)
+                                .font(.subheadline)
                                 .foregroundStyle(AdibasaTheme.secondaryInk)
                         }
                         Button {
@@ -81,7 +92,9 @@ struct WordMeanings: View {
                             Label("Latih di Ngobrol", systemImage: "bubble.left.and.text.bubble.right")
                         }
                         .buttonStyle(AdibasaPrimaryButtonStyle())
-                        .accessibilityHint("Siapkan draf untuk arti \(meaning.definition)")
+                        .accessibilityHint(CafeLesson.practice(for: meaning.id) != nil ? "Latihan bersama Bima di kafe" : meaning.definition.isEmpty
+                            ? "Siapkan draf untuk berlatih kata \(meaning.word)"
+                            : "Siapkan draf untuk arti \(meaning.definition)")
                     }
                 }
             }

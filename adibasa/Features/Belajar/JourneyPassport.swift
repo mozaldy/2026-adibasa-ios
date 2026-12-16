@@ -22,7 +22,7 @@ struct JourneyPassport: View {
                         .multilineTextAlignment(.center)
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 144), spacing: 16)], spacing: 22) {
                         ForEach(Array(course.units.enumerated()), id: \.element.id) { index, unit in
-                            let earned = unit.isFinished(progress)
+                            let earned = course.isUnitFinished(at: index, progress: progress)
                             VStack(spacing: 7) {
                                 Image(decorative: "Journey/" + unit.landscape.rawValue)
                                     .resizable().scaledToFit()

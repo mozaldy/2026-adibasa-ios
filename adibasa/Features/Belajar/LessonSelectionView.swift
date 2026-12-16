@@ -31,14 +31,17 @@ struct LessonSelectionView: View {
                 ScrollView {
                     VStack(spacing: 16) {
                         ForEach(Array(unit.lessons.enumerated()), id: \.element.id) { index, lesson in
+                            let result = progress.lessonProgress[lesson.id]
+                            let isLocked = locked(index)
                             Button {
                                 selected = index
                             } label: {
-                                Label(lesson.title, systemImage: locked(index) ? "lock.fill" :
+                                Label(lesson.title, systemImage: isLocked ? "lock.fill" :
                                         (index == current ? "checkmark.circle.fill" : "circle"))
                                     .multilineTextAlignment(.leading)
                                     .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                             }
+                            .accessibilityValue(isLocked ? "Terkunci" : result.map { "\($0.stars) bintang" } ?? "Tersedia")
                             .accessibilityAddTraits(index == current ? .isSelected : [])
                             .accessibilityIdentifier("journey.lesson.\(index + 1)")
                         }
@@ -85,7 +88,7 @@ struct LessonSelectionView: View {
                             .position(x: (arrived ? 291 : 435) * scale, y: 142 * scale)
                         LessonPath(landscape: unit.landscape, lessonCount: unit.lessons.count, moving: animate)
                             .brightness(colorScheme == .dark ? -0.22 : 0)
-                        ForEach(JourneyResident.cast(for: unit.landscape, count: unit.lessons.count,
+                        ForEach(JourneyResident.cast(for: unit, unitNumber: number,
                                                      height: mapHeight)) { resident in
                             JourneyResidentView(resident: resident, selected: current == resident.lesson,
                                                 completed: celebrating == resident.lesson,
@@ -182,8 +185,7 @@ struct LessonSelectionView: View {
     }
 
     private func locked(_ index: Int) -> Bool {
-        index > 0 && progress.lessonProgress[unit.lessons[index].id] == nil &&
-            progress.lessonProgress[unit.lessons[index - 1].id] == nil
+        unit.isLessonLocked(at: index, progress: progress)
     }
 
     private func pin(_ lesson: Lesson, at index: Int) -> some View {

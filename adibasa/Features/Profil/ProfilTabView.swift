@@ -125,7 +125,7 @@ struct ProfilTabView: View {
             statTile(title: "Hari berturut-turut", value: "\(p.currentStreak) hari", icon: "flame.fill", tint: .orange)
             statTile(title: "Rekor harian", value: "\(p.highestStreak) hari", icon: "trophy.fill", tint: AdibasaTheme.gold)
             statTile(title: "Total bintang", value: "\(p.totalStars)", icon: "star.fill", tint: AdibasaTheme.gold)
-            statTile(title: "Kata yang dilatih", value: "\(p.learnedWords.count) kata", icon: "book.closed.fill", tint: AdibasaTheme.brandGreen)
+            statTile(title: "Kata yang dipelajari", value: "\(p.learnedWords.count) kata", icon: "book.closed.fill", tint: AdibasaTheme.brandGreen)
         }
     }
 

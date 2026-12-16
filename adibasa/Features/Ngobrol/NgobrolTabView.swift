@@ -12,6 +12,7 @@ struct NgobrolTabView: View {
     }
 
     var body: some View {
+        @Bindable var state = appState
         NavigationStack {
             ZStack {
                 AdibasaTheme.surfaceCream.ignoresSafeArea()
@@ -64,6 +65,10 @@ struct NgobrolTabView: View {
 
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
+                        Button("Latihan di kafe", systemImage: "cup.and.saucer") {
+                            appState.cafePractice = .notYet
+                        }
+                        Divider()
                         Button {
                             showingPersonaPicker = true
                         } label: {
@@ -94,6 +99,9 @@ struct NgobrolTabView: View {
                             .foregroundStyle(AdibasaTheme.brandBrown)
                     }
                 }
+            }
+            .fullScreenCover(item: $state.cafePractice) { goal in
+                ChallengeRunnerView(lesson: CafeLesson.practiceLesson(goal), practiceOnly: true)
             }
             .sheet(isPresented: $showingPersonaPicker) {
                 PersonaPickerSheet()

@@ -6540,6 +6540,54 @@
     "example_sentence": "Yen arep pinter, kudu sregep sinau."
   },
   {
+    "word": "piye",
+    "definition": "bagaimana",
+    "labels": ["kata tanya"],
+    "example_sentence": "Piye kabare, Rek?"
+  },
+  {
+    "word": "matur nuwun",
+    "definition": "terima kasih",
+    "labels": ["ungkapan", "krama"],
+    "example_sentence": "Matur nuwun, Bu."
+  },
+  {
+    "word": "mulih",
+    "definition": "pulang",
+    "labels": ["kata kerja"],
+    "example_sentence": "Aku arep mulih dhisik."
+  },
+  {
+    "word": "pedhes",
+    "definition": "pedas",
+    "labels": ["kata sifat"],
+    "example_sentence": "Sambel iki pedhes pol!"
+  },
+  {
+    "word": "adem",
+    "definition": "sejuk, dingin",
+    "labels": ["kata sifat"],
+    "example_sentence": "Rek, hawane nang kene adem pol!"
+  },
+  {
+    "word": "sepur",
+    "definition": "kereta api",
+    "labels": ["kata benda"],
+    "example_sentence": "Aku ndelok gunung saka sepur."
+  },
+  {
+    "word": "segara",
+    "definition": "laut",
+    "labels": ["kata benda"],
+    "example_sentence": "Ayo dolan nang pinggir segara."
+  },
+  {
+    "word": "melu",
+    "definition": "ikut",
+    "labels": ["kata kerja"],
+    "example_sentence": "Koen melu ndelok ombak, gak?"
+  },
+  {
     "word": "kudung",
     "definition": "kerudung; tudung",
     "labels": ["kata benda"],
@@ -8272,6 +8320,12 @@
     "definition": "membakar",
     "labels": ["kata kerja"],
     "example_sentence": "Aja ngobong sampah sembarangan."
+  },
+  {
+    "word": "ngombe",
+    "definition": "minum",
+    "labels": ["kata kerja"],
+    "example_sentence": "Wis ngombe?"
   },
   {
     "word": "ngorok",

@@ -14,7 +14,7 @@ struct LearningCourseTests {
         #expect(course.units.map(\.landscape) == [.village, .city, .river, .mountain, .beach])
         #expect(course.units.allSatisfy { !$0.lessons.isEmpty })
         let lessons = course.units.flatMap(\.lessons)
-        #expect(lessons.prefix(4).map(\.id) == [
+        #expect(lessons.filter { $0.id != CafeLesson.id }.prefix(4).map(\.id) == [
             "offline_lesson_1_1_1", "offline_lesson_1_1_2", "offline_lesson_1_2_1", "offline_lesson_2_1_1",
         ])
         #expect(Set(lessons.map(\.id)).count == lessons.count)
@@ -25,6 +25,9 @@ struct LearningCourseTests {
             #expect(!lesson.challenges.isEmpty)
             for challenge in lesson.challenges {
                 switch challenge.payload {
+                case .reply(let target):
+                    #expect(challenge.scene == .bima)
+                    #expect(CafeLesson.Reply.recognize(target.example) == target)
                 case .multipleChoice(let options):
                     #expect(options.count >= 2)
                     #expect(options.filter(\.correct).count == 1)
@@ -166,11 +169,13 @@ extension LearningCourseTests {
         #expect(first.nextLesson(progress) == 1)
         #expect(!first.isFinished(progress))
         finish(first.lessons[1])
+        #expect(!first.isFinished(progress))
+        finish(first.lessons[2])
         #expect(first.isFinished(progress))
         #expect(course.currentUnit(progress) == 1)
         finish(first.lessons[0])
         #expect(course.currentUnit(progress) == 1)
-        #expect(progress.totalStars == 4)
+        #expect(progress.totalStars == 6)
         for unit in course.units.dropFirst() {
             for lesson in unit.lessons { finish(lesson) }
         }

@@ -51,12 +51,14 @@ nonisolated struct LearningUnit: Identifiable, Hashable, Sendable {
 
 nonisolated enum ChallengeType: String, Sendable {
     case multipleChoice = "multiple_choice"
+    case reply = "reply"
     case ordering = "ordering"
     case matchingCards = "matching_cards"
 
     init(raw: String?) {
         switch raw {
         case "multiple_choice", "multiple_options": self = .multipleChoice
+        case "reply": self = .reply
         case "ordering": self = .ordering
         case "matching_cards": self = .matchingCards
         default: self = .multipleChoice
@@ -77,6 +79,7 @@ nonisolated struct MatchingCard: Hashable, Identifiable, Sendable {
 }
 
 nonisolated enum ChallengePayload: Hashable, Sendable {
+    case reply(CafeLesson.Reply)
     case multipleChoice(options: [ChallengeOption])
     case ordering(wordBank: [String], correctAnswers: [String])
     case matchingCards(cards: [MatchingCard])
@@ -90,6 +93,7 @@ nonisolated struct Challenge: Identifiable, Hashable, Sendable {
     let type: ChallengeType
     let wordToLearn: String?
     let payload: ChallengePayload
+    var scene: CafeLesson.Scene? = nil
 
     static func decode(lessonLogicalId: String, data: [String: Any]) -> Challenge? {
         let order = (data["order"] as? Int) ?? 0
@@ -100,7 +104,12 @@ nonisolated struct Challenge: Identifiable, Hashable, Sendable {
         let wordToLearn = data["word_to_learn"] as? String
 
         let payload: ChallengePayload
+        let scene = (data["scene"] as? String).flatMap(CafeLesson.Scene.init(rawValue:))
         switch type {
+        case .reply:
+            guard scene == .bima, let expected = data["expected_reply"] as? String,
+                  let answer = CafeLesson.Reply(rawValue: expected) else { return nil }
+            payload = .reply(answer)
         case .multipleChoice:
             let raw = (data["options"] as? [[String: Any]]) ?? []
             let opts = raw.compactMap { d -> ChallengeOption? in
@@ -128,7 +137,8 @@ nonisolated struct Challenge: Identifiable, Hashable, Sendable {
             instruction: instruction,
             type: type,
             wordToLearn: wordToLearn,
-            payload: payload
+            payload: payload,
+            scene: scene
         )
     }
 }

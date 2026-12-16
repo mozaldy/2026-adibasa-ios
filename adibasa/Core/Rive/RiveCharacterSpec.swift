@@ -22,6 +22,7 @@ nonisolated struct RiveCharacterState: Equatable, Hashable, Sendable {
     var isTalking: Bool = false
     var emotion: RiveEmotion = .neutral
     var journeyPose: RiveJourneyPose = .normal
+    var isSipping: Bool = false
 
     static let walking = RiveCharacterState(emotion: .happy, journeyPose: .walking)
     static let riding = RiveCharacterState(emotion: .happy, journeyPose: .riding)
@@ -78,6 +79,10 @@ nonisolated enum RiveCharacterAsset: String, CaseIterable, Identifiable, Hashabl
 
     /// Resolves the bundled `.riv` URL regardless of whether Xcode flattened or nested `Resources/Rive/`.
     func bundleURL(in bundle: Bundle = .main) -> URL? {
+        Self.rigURL(resourceName, in: bundle)
+    }
+
+    static func rigURL(_ resourceName: String, in bundle: Bundle = .main) -> URL? {
         bundle.url(forResource: resourceName, withExtension: "riv", subdirectory: "Resources/Rive")
             ?? bundle.url(forResource: resourceName, withExtension: "riv", subdirectory: "Rive")
             ?? bundle.url(forResource: resourceName, withExtension: "riv")

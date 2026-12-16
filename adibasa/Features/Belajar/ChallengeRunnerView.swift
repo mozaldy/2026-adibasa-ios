@@ -5,12 +5,19 @@ struct ChallengeRunnerView: View {
     @Environment(\.dismiss) private var dismiss
 
     let lesson: Lesson
+    var practiceOnly = false
+
+    @State private var reply = ""
+    @State private var showExample = false
+    @State private var unknownReply = false
+    @FocusState private var writing: Bool
 
     @State private var currentIndex = 0
     @State private var correctCount = 0
     @State private var confirmExit = false
     @State private var mismatch: String?
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
     @State private var feedbackState: FeedbackState?
     @State private var completionOutcome: ProgressUpdateOutcome?
     @State private var startedAt = Date()
@@ -62,6 +69,11 @@ struct ChallengeRunnerView: View {
         return lesson.challenges[currentIndex]
     }
 
+    private var editingReply: Bool {
+        guard let challenge = currentChallenge, case .reply = challenge.payload else { return false }
+        return writing
+    }
+
     private var progressFraction: Double {
         guard !lesson.challenges.isEmpty else { return 0 }
         return Double(currentIndex + (feedbackState == nil ? 0 : 1)) / Double(lesson.challenges.count)
@@ -92,7 +104,7 @@ struct ChallengeRunnerView: View {
                     HStack(spacing: 12) {
                         Button {
                             if currentIndex > 0 || feedbackState != nil || selectedOptionText != nil ||
-                                !selectedOrderTokens.isEmpty || !matchedPairIDs.isEmpty || matchingMistakes > 0 {
+                                !reply.isEmpty || !selectedOrderTokens.isEmpty || !matchedPairIDs.isEmpty || matchingMistakes > 0 {
                                 confirmExit = true
                             } else {
                                 dismiss()
@@ -117,25 +129,33 @@ struct ChallengeRunnerView: View {
                             .foregroundStyle(AdibasaTheme.secondaryInk)
                     }
                     .padding(.horizontal, 16)
-                    .padding(.vertical, 12)
+                    .padding(.vertical, editingReply ? 8 : 12)
 
                     ScrollViewReader { proxy in
                         ScrollView {
-                            VStack(alignment: .leading, spacing: 20) {
-                                VStack(alignment: .leading, spacing: 6) {
-                                    if !challenge.instruction.isEmpty {
+                            VStack(alignment: .leading, spacing: editingReply ? 12 : 20) {
+                                VStack(alignment: .leading, spacing: editingReply ? 8 : 6) {
+                                    if !challenge.instruction.isEmpty && !editingReply {
                                         Text(challenge.instruction)
                                             .font(.subheadline)
                                             .foregroundStyle(AdibasaTheme.brandGreenDark)
                                     }
+                                    if let scene = challenge.scene {
+                                        CafeSceneView(scene: scene, compact: editingReply)
+                                            .id(challenge.id)
+                                            .padding(.vertical, editingReply ? 0 : 4)
+                                    }
                                     Text(challenge.question)
-                                        .font(AdibasaTheme.heading)
+                                        .font(editingReply ? .headline : AdibasaTheme.heading)
                                         .foregroundStyle(AdibasaTheme.brandBrown)
+                                        .fixedSize(horizontal: false, vertical: true)
                                         .accessibilityAddTraits(.isHeader)
                                 }
                                 .id("question")
 
                                 switch challenge.payload {
+                                case .reply(let goal):
+                                    replyBody(challenge, goal: goal)
                                 case .multipleChoice(let options):
                                     multipleChoiceBody(options: options)
                                 case .ordering(_, let correctAnswers):
@@ -148,7 +168,14 @@ struct ChallengeRunnerView: View {
                                     resultPanel(feedback).id("feedback")
                                 }
                             }
-                            .padding(16)
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, editingReply ? 10 : 16)
+                        }
+                        .scrollDismissesKeyboard(.interactively)
+                        .onChange(of: writing) { _, focused in
+                            if focused && editingReply && !typeSize.isAccessibilitySize && verticalSizeClass != .compact {
+                                proxy.scrollTo("question", anchor: .top)
+                            }
                         }
                         .onChange(of: feedbackState) { _, feedback in
                             if let feedback {
@@ -174,6 +201,55 @@ struct ChallengeRunnerView: View {
         } message: {
             Text("Jawaban dalam sesi ini akan hilang. Hasil pelajaran sebelumnya tetap tersimpan.")
         }
+    }
+
+    private func replyBody(_ challenge: Challenge, goal: CafeLesson.Reply) -> some View {
+        VStack(alignment: .leading, spacing: editingReply ? 6 : 8) {
+            HStack(spacing: 8) {
+                TextField("Balas Bima…", text: $reply)
+                    .focused($writing)
+                    .autocorrectionDisabled()
+                    .submitLabel(.send)
+                    .onSubmit { checkCurrentAnswer(challenge) }
+                    .onChange(of: reply) { unknownReply = false }
+                    .disabled(feedbackState != nil)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, editingReply ? 12 : 14)
+                    .background(AdibasaTheme.surfaceCard, in: .rect(cornerRadius: 16))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 16)
+                            .strokeBorder(writing ? AdibasaTheme.brandGreen : AdibasaTheme.outlineTan)
+                    }
+                    .accessibilityIdentifier("cafe.reply")
+                if writing {
+                    Button("Sembunyikan papan ketik", systemImage: "keyboard.chevron.compact.down") {
+                        writing = false
+                    }
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.glass)
+                    .buttonBorderShape(.circle)
+                    .controlSize(.large)
+                }
+            }
+            if unknownReply {
+                Text("Jawaban ini belum bisa dinilai. Coba jawab dengan satu kata.")
+                    .foregroundStyle(AdibasaTheme.secondaryInk)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if showExample {
+                Text("Contoh jawaban · \(goal.example)")
+                    .font(.headline)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else if feedbackState == nil {
+                Button("Lihat contoh jawaban") {
+                    writing = false
+                    showExample = true
+                }
+                .frame(minHeight: 44)
+            }
+        }
+        .foregroundStyle(AdibasaTheme.brandBrown)
+        .id("reply")
     }
 
     // MARK: - Multiple Choice
@@ -408,7 +484,7 @@ struct ChallengeRunnerView: View {
     @ViewBuilder
     private func bottomBar(for challenge: Challenge) -> some View {
         if feedbackState != nil {
-            Button(currentIndex + 1 < lesson.challenges.count ? "Lanjut" : "Lihat hasil") {
+            Button(currentIndex + 1 < lesson.challenges.count ? "Lanjut" : practiceOnly ? "Selesai" : "Lihat hasil") {
                 advanceOrFinish()
             }
             .buttonStyle(AdibasaPrimaryButtonStyle(floating: true))
@@ -424,6 +500,7 @@ struct ChallengeRunnerView: View {
             }
         } else {
             let canCheck = switch challenge.payload {
+            case .reply: !reply.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             case .multipleChoice: selectedOptionText != nil
             case .ordering(_, let expected): !expected.isEmpty && selectedOrderTokens.count == expected.count
             case .matchingCards: false
@@ -432,21 +509,38 @@ struct ChallengeRunnerView: View {
             Button("Periksa jawaban") { checkCurrentAnswer(challenge) }
                 .buttonStyle(AdibasaPrimaryButtonStyle(floating: true))
                 .disabled(!canCheck)
-                .padding(16)
+                .padding(.horizontal, 16)
+                .padding(.vertical, editingReply ? 10 : 16)
         }
     }
 
     private func checkCurrentAnswer(_ challenge: Challenge) {
+        guard feedbackState == nil else { return }
         switch challenge.payload {
+        case .reply(let goal):
+            writing = false
+            guard let answer = CafeLesson.Reply.recognize(reply) else {
+                unknownReply = true
+                AccessibilityNotification.Announcement("Coba jawab dengan satu kata.").post()
+                return
+            }
+            if goal == answer {
+                appState.soundManager.playCorrect()
+                let result = showExample ? "Berhasil dengan bantuan." : "Jawabanmu tepat."
+                feedbackState = .correct(detail: result + " “\(goal.example)” berarti “\(goal.meaning)”.")
+            } else {
+                appState.soundManager.playWrong()
+                feedbackState = .wrong(detail: "Jawabanmu berarti “\(answer.meaning)”. Untuk “\(goal.meaning)”, jawab “\(goal.example)”")
+            }
         case .multipleChoice(let options):
             guard let chosen = options.first(where: { $0.text == selectedOptionText }) else { return }
             if chosen.correct {
                 appState.soundManager.playCorrect()
-                feedbackState = .correct(detail: "Jawabanmu tepat.")
+                feedbackState = .correct(detail: challenge.scene?.explanation ?? "Jawabanmu tepat.")
             } else {
                 appState.soundManager.playWrong()
                 let right = options.first(where: { $0.correct })?.text ?? ""
-                feedbackState = .wrong(detail: "Jawaban yang benar: \(right)")
+                feedbackState = .wrong(detail: challenge.scene?.explanation ?? "Jawaban yang benar: \(right)")
             }
 
         case .ordering(_, let correctAnswers):
@@ -472,6 +566,7 @@ struct ChallengeRunnerView: View {
             currentIndex += 1
             prepareChallengeState()
         } else {
+            if practiceOnly { dismiss(); return }
             let learned = lesson.challenges.compactMap(\.wordToLearn)
             let outcome = appState.completeLesson(
                 lessonId: lesson.id,
@@ -485,6 +580,10 @@ struct ChallengeRunnerView: View {
 
     private func prepareChallengeState() {
         feedbackState = nil
+        writing = false
+        reply = ""
+        unknownReply = false
+        showExample = false
         selectedOptionText = nil
         selectedOrderTokens = []
         availableOrderTokens = []
@@ -503,7 +602,7 @@ struct ChallengeRunnerView: View {
             }
         case .matchingCards(let cards):
             shuffledIndoCards = cards.shuffled()
-        case .multipleChoice:
+        case .multipleChoice, .reply:
             break
         }
     }

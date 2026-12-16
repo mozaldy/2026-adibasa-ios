@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="id">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Di kafe bersama Wulan</title>
+<style>
+:root{color-scheme:light dark;--line:color-mix(in srgb,var(--foreground,CanvasText) 24%,transparent);--soft:color-mix(in srgb,var(--foreground,CanvasText) 76%,transparent);--r:var(--radius,14px)}
+*{box-sizing:border-box}
+body{font:16px/1.44 var(--font-sans,system-ui);margin:0;color:var(--foreground,CanvasText)}
+main{display:grid;gap:13px;max-width:620px;margin:auto}
+h2,p{margin:0}
+h2{font-size:21px;line-height:1.25;letter-spacing:-.03em}
+header,footer,.choices,.line{display:flex;align-items:center;justify-content:space-between;gap:9px}
+small{font-size:13px;color:var(--soft);font-weight:550}
+button,input{background:transparent;border:1px solid var(--line);border-radius:var(--r);font:inherit;color:inherit;padding:10px 13px;min-height:44px;min-width:0}
+button{font-weight:600;cursor:pointer}
+button:hover{background:var(--secondary,ButtonFace)}
+button:focus-visible,input:focus-visible{outline:3px solid var(--ring,Highlight);outline-offset:2px}
+#repeat{font-size:14px;display:flex;align-items:center;gap:5px;border:0;padding:8px}
+#stage{position:relative;aspect-ratio:840/414;overflow:hidden;border-radius:calc(var(--r) * 1.5);isolation:isolate}
+#stage svg{position:absolute;inset:0;width:100%;height:100%}
+canvas{position:absolute;width:64.61%;left:18.93%;top:-2.415%;height:auto}
+#dialog{display:grid;gap:7px}
+.line{justify-content:flex-start}
+.line small{width:4.4em}
+.line span{font-size:19px;font-weight:650}
+#reply{color:var(--foreground,CanvasText)}
+#task{display:grid;gap:11px;border-top:1px solid var(--line);padding-top:12px}
+#task p{font-size:15px}
+.choices>*{flex:1}
+button.next{background:var(--primary,Highlight);color:var(--primary-foreground,HighlightText);border-color:transparent}
+button.next:hover{filter:brightness(.92)}
+form{display:flex;gap:9px}
+input{width:100%;flex:1}
+#hint{font-size:14px;border:0;justify-self:start;padding:4px;color:var(--soft)}
+#task:focus{outline:none}
+[hidden]{display:none!important}
+@media(max-width:420px){.choices button{font-size:14px;padding:9px 5px}h2{font-size:19px}}
+</style>
+<main>
+<header><div><small id="step">1 / 3 · Belajar</small><h2 id="title">Di kafe bersama Wulan</h2></div>
+<button id="repeat"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.9"><path d="M3 8a7 7 0 1 1 1.2 6M2.5 3.5v5h5"/></svg>Putar lagi</button></header>
+<div id="stage" role="img" aria-label="Wulan minum lewat sedotan, lalu tersenyum.">
+<svg viewBox="0 0 840 414" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+<defs>
+ <linearGradient id="wall" x2="0" y2="1"><stop stop-color="#edb97b"/><stop offset="1" stop-color="#ffe9b4"/></linearGradient>
+ <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#90cfc9"/><stop offset="1" stop-color="#fff4c1"/></linearGradient>
+ <linearGradient id="wood" x2="0" y2="1"><stop stop-color="#a7603a"/><stop offset="1" stop-color="#753d2c"/></linearGradient>
+ <radialGradient id="glow"><stop stop-color="#fff2a6"/><stop offset="1" stop-color="#ffe98b" stop-opacity="0"/></radialGradient>
+ <pattern id="tiles" width="48" height="48" patternUnits="userSpaceOnUse"><rect width="48" height="48" fill="#498273"/><path d="M0 0Q24 0 24 24Q0 24 0 0M48 0Q24 0 24 24Q48 24 48 0M0 48Q24 48 24 24Q0 24 0 48M48 48Q24 48 24 24Q48 24 48 48" fill="#589582"/><circle cx="24" cy="24" r="3" fill="#d1bb79"/></pattern>
+ <g id="light"><path d="M0 -110V-25" stroke="#603b2a" stroke-width="5"/><circle r="86" fill="url(#glow)"/><circle cy="12" r="19" fill="#fffaaf"/><rect x="-10" y="-36" width="20" height="19" rx="5" fill="#643925"/><path d="M-52 13Q-42-25 0-25T52 13Z" fill="#a15330" stroke="#743d2b" stroke-width="4"/><path d="M-41 0Q0-14 41 0M-30-13Q0-21 30-13" stroke="#da8a43" stroke-width="5" fill="none"/><rect x="-54" y="9" width="108" height="8" rx="4" fill="#673a28"/></g>
+ <g id="leaf"><path d="M0 0Q-36-32-4-86Q23-48 0 0" fill="#407d56"/><path d="M0 0Q-5-45-4-86Q23-48 0 0" fill="#79a557"/></g>
+ <g id="plant"><use href="#leaf" transform="rotate(-64) scale(.8)"/><use href="#leaf" transform="rotate(-27)"/><use href="#leaf" transform="rotate(15) scale(1.15)"/><use href="#leaf" transform="rotate(61) scale(.8)"/><path d="M-37-12H37L28 42H-28Z" fill="#b75b39"/><path d="M-24-10H14L12 41H-17Z" fill="#db7951"/><rect x="-42" width="84" y="-15" height="14" rx="5" fill="#93482e"/></g>
+ <g id="mug"><circle cx="18" cy="2" r="10" fill="none" stroke="#fff1cc" stroke-width="7"/><path d="M-20-11H20Q20 19 7 19H-7Q-20 19-20-11" fill="#fff4d1"/><path d="M-20-11H-13Q-11 9-4 19Q-20 20-20-11" fill="#efbf80"/><rect x="-26" y="18" width="52" height="5" rx="2" fill="#fff5dc"/></g>
+</defs>
+<rect width="840" height="414" fill="url(#wall)"/>
+<path d="M26 285V123A148 148 0 0 1 322 123V285Z" fill="url(#sky)" stroke="#a0663e" stroke-width="16"/>
+<circle cx="233" cy="67" r="29" fill="#fff5b2"/>
+<path d="M32 202Q86 112 137 155T245 154T314 123V283H32" fill="#7bb09b"/>
+<path d="M33 211L106 152L172 211H162V260H33Z" fill="#f4da9d"/><path d="M30 210L100 149H120L187 210Z" fill="#bf694a"/>
+<path d="M32 252Q43 176 82 214Q93 172 131 201Q166 181 177 228Q207 164 242 190Q253 125 315 144V274H32" fill="#7ca351"/>
+<path d="M164 0H177V269H164ZM26 124H318V134H26" fill="#ab7149"/>
+<path d="M153 4H167L63 278H33V220ZM193 0H226L127 273H91Z" fill="#fffad5" opacity=".31"/>
+<rect x="535" width="305" height="272" fill="#975235"/><rect x="548" y="0" width="292" height="255" fill="url(#wood)"/>
+<path d="M540 115H840M540 210H840" stroke="#69392a" stroke-width="21"/>
+<path d="M536 106H840M536 202H840" stroke="#d39056" stroke-width="12"/>
+<use href="#mug" x="592" y="77"/><use href="#mug" x="656" y="77"/><use href="#mug" x="722" y="77"/><use href="#mug" x="787" y="77"/>
+<rect x="578" y="141" width="47" height="55" rx="9" fill="#c9834e"/><rect x="580" y="135" width="43" height="10" rx="4" fill="#f6c379"/><ellipse cx="601" cy="167" rx="13" ry="10" fill="#6c3d2c"/>
+<use href="#mug" x="673" y="173"/><use href="#plant" transform="translate(776 167) scale(.67)"/>
+<path d="M0 255H840V368H0Z" fill="url(#tiles)"/><rect y="249" width="840" height="12" fill="#905130"/>
+<rect y="274" width="840" height="79" rx="28" fill="#85462e"/><rect y="281" width="840" height="64" rx="22" fill="#b9663d"/><path d="M0 301H840M0 336H840" stroke="#91452e" stroke-width="4"/>
+<use href="#plant" transform="translate(71 220) scale(1.26)"/>
+<use href="#light" x="205" y="45"/><use href="#light" x="645" y="26"/>
+</svg>
+<canvas width="512" height="512" aria-hidden="true" id="character"></canvas>
+<svg viewBox="0 0 840 414" aria-hidden="true">
+<defs>
+ <linearGradient id="table" x2=".1" y2="1"><stop stop-color="#e4a05d"/><stop offset="1" stop-color="#ffce82"/></linearGradient>
+ <linearGradient id="glass"><stop stop-color="#fffbdf" stop-opacity=".92"/><stop offset=".4" stop-color="#fdf8db" stop-opacity=".53"/><stop offset="1" stop-color="#f7eff1" stop-opacity=".87"/></linearGradient>
+ <linearGradient id="tea" x2="0" y2="1"><stop stop-color="#ffc232"/><stop offset="1" stop-color="#eb6b1f"/></linearGradient>
+</defs>
+<path d="M0 333H840V414H0Z" fill="url(#table)"/><path d="M0 333H840M0 367H840M0 408H840" stroke="#bf743d" stroke-width="4"/>
+<g id="glassGroup">
+ <ellipse cx="323" cy="384" rx="71" ry="11" fill="#a95426" opacity=".5"/>
+ <ellipse cx="323" cy="379" rx="55" ry="10" fill="#986239" stroke="#7d492e" stroke-width="3"/>
+ <path d="M279 265H367L358 374Q323 386 288 374Z" fill="url(#glass)" stroke="#814f30" stroke-width="4"/>
+ <path id="drink" d="M285 283H361L354 370Q323 379 292 370Z" fill="url(#tea)"/>
+ <path d="M313 359L344 251Q345 246 350 245L391 233" fill="none" stroke="#a44734" stroke-width="11" stroke-linecap="round"/>
+ <path d="M313 359L344 251Q345 246 350 245L391 233" fill="none" stroke="#fa8058" stroke-width="6" stroke-linecap="round"/>
+ <g id="ice"><ellipse cx="323" cy="284" rx="38" ry="6" fill="#ffda54" opacity=".83"/><g fill="#fff5bd" opacity=".8"><rect x="294" y="280" width="20" height="21" rx="5" transform="rotate(18 304 290)"/><rect x="323" y="282" width="17" height="17" rx="4" transform="rotate(-19 331 291)"/></g></g>
+ <path d="M293 279L299 358" stroke="white" stroke-opacity=".8" stroke-width="6" stroke-linecap="round"/><ellipse cx="323" cy="265" rx="44" ry="6" stroke="#fff6d8" stroke-width="4" fill="none"/>
+ <circle cx="284" cy="264" r="21" fill="#ffee90" stroke="#9aab39" stroke-width="5"/><path d="M269 264H299M284 249V279M273 253L295 275M273 275L295 253" stroke="#dfad2c" stroke-width="3"/>
+</g>
+<g transform="translate(756 346) scale(1.12)"><ellipse rx="63" ry="10" cy="30" fill="#b26938"/><use href="#plant" transform="translate(0 -4) scale(.84)"/></g>
+</svg>
+</div>
+<div id="dialog"><div class="line"><small id="asker">Kamu</small><span>Wis ngombe?</span></div><div class="line" id="answer"><small>Wulan</small><span id="reply">Wis.</span></div></div>
+<div id="task" tabindex="-1" aria-live="polite"></div>
+</main>
+<script>/* RUNTIME */</script>
+<script>
+const $=id=>document.getElementById(id)
+const motion=matchMedia('(prefers-reduced-motion: reduce)')
+const scenes=[
+  ['Belajar','Di kafe bersama Wulan','Wulan minum lewat sedotan, lalu tersenyum.','Wis.'],
+  ['Bandingkan','Minuman baru tiba','Minuman Wulan masih utuh. Ia tersenyum.','Durung.'],
+  ['Ngobrol','Sekarang giliranmu','Bima bertanya sambil tersenyum.','']
+]
+let step=0,started=0,previous=0,raf,rigs,renderer,rive
+const ease=x=>x<=0?0:x>=1?1:x*x*(3-2*x)
+const decode=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0))
+async function loadRig(name,data){
+ const file=await rive.load(decode(data),undefined,false)
+ const board=file.artboardByName(name)
+ const machine=new rive.StateMachineInstance(board.stateMachineByName('ChatStateMachine'),board)
+ const inputs={}
+ for(let i=0;i<machine.inputCount();i++){
+   const n=machine.input(i)
+   inputs[n.name]=n.name.startsWith('is')?n.asBool():n.asNumber()
+ }
+ const joints={}
+ if(name==='Wulan')for(const key of ['Neck','LeftGaze','RightGaze','Warm'])joints[key]=board.node(key)
+ return {file,board,machine,inputs,joints}
+}
+function draw(t,delta){
+ const {board,machine,inputs,joints:j}=rigs[step===2?1:0]
+ const sip=step===0?ease((t-.38)/.52)-ease((t-1.82)/.54):0
+ const level=step===0?ease((t-.98)/.78):0
+ const speak=step===0?2.52:.6
+ const smile=t>speak-.16
+ if(step!==2){
+   const line=t<speak && $('task').querySelector('.choices')?'…':scenes[step][3]
+   if($('reply').textContent!==line)$('reply').textContent=line
+ }
+ inputs.emotion.value=smile?1:0
+ inputs.isTalking.value=t>speak&&t<speak+(step===0?.62:1.05)
+ machine.advanceAndApply(delta)
+ if(step!==2){
+   // Artboard coordinates. Lower Wulan's gaze first, then lean toward the straw.
+   const glance=step===0?ease(t/.4)-ease((t-1.85)/.46):ease(t/.3)-ease((t-.32)/.28)
+   j.Neck.x=256-30*sip
+   j.Neck.y=226+27*sip
+   j.LeftGaze.x=3-6*glance
+   j.RightGaze.x=3+6*glance
+   j.LeftGaze.y=j.RightGaze.y=4+6*glance
+   j.Warm.scaleX=1-.82*sip
+   j.Warm.scaleY=1-.76*sip
+   board.advance(0)
+   const top=283+level*43,left=285+level*3
+   $('drink').setAttribute('d','M'+left+' '+top+'H'+(646-left)+'L354 370Q323 379 292 370Z')
+   $('ice').setAttribute('transform','translate(0 '+level*43+')')
+ }
+ renderer.beginFrame()
+ renderer.save()
+ board.draw(renderer)
+ renderer.restore()
+ rive.resolveAnimationFrame()
+}
+function play(){
+ if(!rigs)return
+ cancelAnimationFrame(raf)
+ started=previous=performance.now()
+ if(motion.matches){draw(5,.01);draw(5,.25);return}
+ draw(0,.01)
+ function tick(now){
+   const t=(now-started)/1000
+   draw(t,Math.max(0,Math.min(.06,(now-previous)/1000)))
+   previous=now
+   if(t<4.35)raf=requestAnimationFrame(tick)
+ }
+ raf=requestAnimationFrame(tick)
+}
+function render(i,focus=true){
+ step=i
+ const [phase,title,alt,line]=scenes[i]
+ $('step').textContent=(i+1)+' / 3 · '+phase
+ $('title').textContent=title
+ $('stage').setAttribute('aria-label',alt)
+ if($('description'))$('description').textContent=alt
+ $('glassGroup').style.display=i===2?'none':''
+ $('answer').hidden=i===2
+ $('asker').textContent=i===2?'Bima':'Kamu'
+ $('reply').textContent=line
+ $('task').innerHTML=i===2?
+  '<p id="goal">Bilang ke Bima bahwa kamu belum minum. Jawab dalam bahasa Jawa.</p><form><input aria-labelledby="goal" autocomplete="off" placeholder="Balas Bima…" required><button class="next">Kirim</button></form><button id="hint" data-key="hint">Lihat contoh</button>':
+  '<p>Apa maksud Wulan?</p><div class="choices"><button data-key="yes">Sudah minum</button><button data-key="no">Belum minum</button></div>'
+ if(focus)$('task').focus({preventScroll:true})
+ play()
+}
+function feedback(message,key,label){
+ $('task').innerHTML='<p>'+message+'</p><button class="next" data-key="'+key+'">'+label+'</button>'
+ $('task').focus({preventScroll:true})
+}
+$('task').onclick=e=>{
+ const key=e.target.dataset.key
+ if(!key)return
+ if(key==='next')render(step+1)
+ else if(key==='again')render(0)
+ else if(key==='hint')feedback('Contoh jawaban untuk Bima — <b>Durung.</b> Artinya “belum”.','again','Ulangi dari awal')
+ else {
+   const correct=(key==='yes')===(step===0)
+   const why=step===0?'Wulan sudah minum. <b>Wis</b> berarti “sudah”.':'Wulan belum minum. <b>Durung</b> berarti “belum”.'
+   feedback((correct?'Betul! ':'Coba perhatikan gelasnya. ')+why,'next',step===0?'Lihat situasi lain':'Coba bersama Bima')
+ }
+}
+$('task').onsubmit=e=>{
+ e.preventDefault()
+ const answer=e.target.querySelector('input').value.trim().toLowerCase().replace(/[.!?,]+$/,'').trim().replace(/\s+/g,' ')
+ if(!answer)return
+ const ok=['durung','durung ngombe','aku durung','aku durung ngombe'].includes(answer)
+ if(ok)feedback('Pas! Kamu bisa menjawab Bima tanpa melihat gelas Wulan.','again','Ulangi dari awal')
+ else feedback((answer==='wis'?'“Wis” berarti “sudah”.':'Jawaban ini belum bisa dinilai.')+' Contoh jawaban untuk “belum” adalah <b>Durung.</b>','again','Coba lagi dari awal')
+}
+$('repeat').onclick=play
+motion.addEventListener('change',play)
+render(0,false)
+async function boot(){
+ rive=await Rive({wasmBinary:decode('@WASM@').buffer})
+ renderer=rive.makeRenderer($('character'))
+ rigs=await Promise.all([loadRig('Wulan','@wulan@'),loadRig('Bima','@bima@')])
+ play()
+}
+boot().catch(error=>{
+ cancelAnimationFrame(raf)
+ rigs=null
+ $('reply').textContent=scenes[step][3]
+ console.error(String(error))
+ $('repeat').hidden=true
+ $('stage').hidden=true
+ $('stage').insertAdjacentHTML('afterend','<p id="description"></p>')
+ $('description').textContent=scenes[step][2]
+})
+</script>
+</html>

@@ -32,7 +32,7 @@ struct BelajarTabView: View {
                                                 .font(.subheadline)
                                             Text(unit.title).font(AdibasaTheme.heading)
                                             Text("\(unit.finishedCount(appState.currentUser.progress)) dari \(unit.lessons.count) selesai")
-                                            if index == course.currentUnit(appState.currentUser.progress) && !unit.isFinished(appState.currentUser.progress) {
+                                            if index == course.currentUnit(appState.currentUser.progress) && !course.isUnitFinished(at: index, progress: appState.currentUser.progress) {
                                                 Label("Lanjut di sini", systemImage: "tram.fill")
                                                     .foregroundStyle(AdibasaTheme.brandGreenDark)
                                             }

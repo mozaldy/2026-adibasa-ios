@@ -137,3 +137,34 @@ nonisolated enum JavaneseWordTokenizer {
         return candidates
     }
 }
+
+/// Group the learner's own words by the first completed lesson that taught each one.
+nonisolated struct VocabularyGroup: Identifiable {
+    let id: String?
+    let title: String?
+    let entries: [DictionaryEntry]
+
+    static func sections(entries: [DictionaryEntry], progress: UserProgress, course: LearningCourse) -> [Self] {
+        let completed = course.units.flatMap(\.lessons).compactMap { lesson in
+            progress.lessonProgress[lesson.id].map { (lesson, $0.completedAt) }
+        }.sorted { $0.1 < $1.1 }
+        var remaining = Dictionary(entries.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        var groups: [Self] = []
+        for (lesson, _) in completed {
+            let words = lesson.challenges.compactMap { challenge -> DictionaryEntry? in
+                guard let word = challenge.wordToLearn else { return nil }
+                return remaining.removeValue(forKey: word.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())
+            }
+            if !words.isEmpty {
+                groups.append(Self(id: lesson.id, title: lesson.title, entries: words))
+            }
+        }
+        groups.reverse()
+        // Words from older or offline courses survive a change in the available curriculum.
+        if !remaining.isEmpty {
+            groups.append(Self(id: nil, title: groups.isEmpty ? nil : "Kata lainnya",
+                               entries: entries.reversed().filter { remaining[$0.id] != nil }))
+        }
+        return groups
+    }
+}

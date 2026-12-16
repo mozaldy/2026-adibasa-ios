@@ -1,14 +1,31 @@
 import SwiftUI
 
 /// Locations use the same 360-point coordinate system as LessonPath.
-struct JourneyResident: Identifiable {
+struct JourneyResident: Identifiable, Equatable {
     let character: RiveCharacterAsset
     let lesson: Int
     let position: CGPoint
     var id: RiveCharacterAsset { character }
 
+    static func cast(for unit: JourneyUnit, unitNumber: Int, height: CGFloat) -> [Self] {
+        let pinWulanToCafe = unitNumber == 1 &&
+            unit.lessons.indices.contains(1) &&
+            unit.lessons[1].id == CafeLesson.id
+        return cast(for: unit.landscape, count: unit.lessons.count, height: height,
+                    pinned: pinWulanToCafe ? (lesson: 1, character: .wulan) : nil)
+    }
+
     static func cast(for landscape: JourneyLandscape, count: Int, height: CGFloat) -> [Self] {
-        let cast: [RiveCharacterAsset] = switch landscape {
+        cast(for: landscape, count: count, height: height, pinned: nil)
+    }
+
+    private static func cast(
+        for landscape: JourneyLandscape,
+        count: Int,
+        height: CGFloat,
+        pinned: (lesson: Int, character: RiveCharacterAsset)?
+    ) -> [Self] {
+        var characters: [RiveCharacterAsset] = switch landscape {
         case .village: [.wulan, .cakRudi, .sinta, .bima]
         case .city: [.bima, .sinta, .cakRudi, .wulan]
         case .river: [.cakRudi, .wulan, .bima, .sinta]
@@ -16,9 +33,25 @@ struct JourneyResident: Identifiable {
         case .beach: [.wulan, .sinta, .bima, .cakRudi]
         }
         // Spread at most four distinct residents across long courses.
-        let total = min(count, cast.count)
-        return cast.prefix(total).enumerated().map { slot, character in
-            let row = slot * (count - 1) / max(1, total - 1)
+        let total = min(count, characters.count)
+        guard total > 0 else { return [] }
+        var rows = (0..<total).map { slot in
+            slot * (count - 1) / max(1, total - 1)
+        }
+        if let pinned, (0..<count).contains(pinned.lesson) {
+            let slot: Int
+            if let existing = rows.firstIndex(of: pinned.lesson) {
+                slot = existing
+            } else {
+                slot = min(1, total - 1)
+                rows[slot] = pinned.lesson
+            }
+            if let index = characters.firstIndex(of: pinned.character) {
+                characters.remove(at: index)
+                characters.insert(pinned.character, at: slot)
+            }
+        }
+        return zip(rows, characters.prefix(total)).map { row, character in
             let left = row.isMultiple(of: 2)
             let y = LessonMapLayout.landmarkY(for: row, height: height)
             let point: CGPoint

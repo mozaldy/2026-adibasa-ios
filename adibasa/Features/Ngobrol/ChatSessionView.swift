@@ -24,6 +24,7 @@ struct ChatSessionView: View {
     @State private var generationTask: Task<Void, Never>?
     @State private var errorBanner: String?
     @State private var lookupWord: String?
+    @State private var practiceAfterLookup: CafeLesson.Reply?
     @FocusState private var isComposerFocused: Bool
 
     private var messages: [ChatMessage] {
@@ -262,9 +263,18 @@ struct ChatSessionView: View {
         .sheet(item: Binding(
             get: { lookupWord.map { WordLookupItem(word: $0) } },
             set: { lookupWord = $0?.word }
-        )) { item in
+        ), onDismiss: {
+            if let practiceAfterLookup {
+                appState.cafePractice = practiceAfterLookup
+                self.practiceAfterLookup = nil
+            }
+        }) { item in
             WordLookupSheet(word: item.word) { entry in
                 lookupWord = nil
+                if let goal = CafeLesson.practice(for: entry.id) {
+                    practiceAfterLookup = goal
+                    return
+                }
                 suggest("Rek, tulung gawekna conto ukara liyane nganggo tembung \"\(entry.word)\" (\(entry.definition)) dong!")
             }
             .presentationDetents([.medium, .large])
@@ -351,6 +361,8 @@ struct ChatSessionView: View {
                 .focused($isComposerFocused)
                 .padding(.vertical, 10)
                 .padding(.leading, 14)
+                // Center a single line against the 44 pt action and its 5 pt insets.
+                .frame(minHeight: 54)
                 .submitLabel(.send)
                 .onSubmit {
                     if !isGenerating {

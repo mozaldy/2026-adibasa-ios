@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="id">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ketemu Kanca · Contoh akhir unit</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.45 var(--font-sans,system-ui);color:var(--foreground,CanvasText)}
+:root{color-scheme:light dark;--line:color-mix(in srgb,var(--foreground,CanvasText) 23%,transparent);--green:var(--success,SeaGreen);--curve:var(--radius,12px)}
+main{display:grid;gap:16px}
+header,.row,footer{display:flex;align-items:center;justify-content:space-between;gap:10px}
+h2,h3,p{margin:0}
+h2{font-size:23px;letter-spacing:-.03em}
+h3{font-size:17px}
+small,.meta{font-size:13px;color:color-mix(in srgb,var(--foreground,CanvasText) 76%,transparent)}
+button,input{font:inherit;color:inherit;min-height:44px;border-radius:var(--curve);border:1px solid var(--line);background:transparent;padding:9px 14px}
+button{cursor:pointer;font-weight:600}
+button:hover{background:var(--secondary,ButtonFace)}
+button:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid var(--ring,Highlight);outline-offset:2px}
+.link{font-size:13px;border:none;padding:4px;color:var(--muted-foreground,CanvasText)}
+#rail{display:flex;gap:4px;margin-top:7px}
+#rail i{height:7px;background:var(--green);flex:1;border-radius:5px}
+#rail i:nth-child(3n){margin-right:5px}
+#rail i:last-child{margin-right:0}
+#rail .missing{background:var(--line)}
+section{background:var(--card,Canvas);border:1px solid var(--line);padding:16px;border-radius:var(--curve);display:grid;gap:14px}
+.person{display:flex;align-items:center;gap:10px}
+.avatar{display:grid;place-items:center;width:42px;height:42px;border-radius:50%;color:var(--foreground,CanvasText);background:color-mix(in srgb,var(--tint) 24%,transparent);font-size:18px;font-weight:700}
+.speech{font-size:22px;line-height:1.3;font-weight:600;letter-spacing:-.02em}
+.options,form{display:flex;gap:8px;flex-wrap:wrap}
+.options button{flex:auto}
+input{flex:1;min-width:120px;width:100%}
+.primary{background:var(--primary,Highlight);color:var(--primary-foreground,HighlightText);border:0}
+.primary:hover{background:var(--primary,Highlight);filter:brightness(.92)}
+summary{font-weight:600;cursor:pointer;min-height:44px;padding:10px 0}
+ul{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(192px,1fr));gap:8px}
+li{display:flex;gap:8px;align-items:baseline}
+li span{color:var(--green)}
+li small{display:block}
+footer{border-top:1px solid var(--line);padding-top:12px}
+footer b{font-size:14px}
+#stage:focus{outline:none}
+</style>
+<main>
+<header><div><div class="meta">UNIT 1 · Bersama Wulan</div><h2>Ketemu Kanca</h2></div><button class="link" id="reset">Ulangi demo</button></header>
+<div><div class="row"><b id="count"></b><small id="todo"></small></div><div id="rail" aria-hidden="true"></div></div>
+<section id="stage" tabindex="-1" aria-live="polite"></section>
+<details id="kamus"><summary>Kamus · Dipelajari di unit ini</summary><ul id="words"></ul></details>
+<footer><div><small>Unit 2 · Bersama Bima</small><h3>Anggota Kulawarga</h3></div><b id="lock"></b></footer>
+</main>
+<script>
+const $ = id => document.getElementById(id)
+const entries = [
+ ['Piye kabare?', 'Apa kabar?'], ['apik','baik'], ['awakmu','kamu'],
+ ['aku','saya'], ['kesel','lelah'], ['luwe','lapar'],
+ ['mangan','makan'], ['wis','sudah'], ['durung','belum'],
+ ['ngombe','minum'], ['banyu','air'], ['gelem','mau'],
+ ['pesen','pesan'], ['siji','satu'], ['gak usah legi','tidak usah manis']
+]
+const scenes = [
+ {verb:'mangan',indo:'makan'},
+ {verb:'ngombe',indo:'minum'}
+]
+let phase, scene, understood, mastered, lookedUp
+function status(){
+ const count=entries.length - Number(!mastered)
+ $('count').textContent=count+' dari '+entries.length+' dikuasai'
+ $('todo').textContent=mastered?'Unit selesai':understood?'Tinggal pakai sendiri':'Tersisa 1 kata'
+ $('rail').innerHTML=entries.map((_,i)=>'<i class="'+(i>=count?'missing':'')+'"></i>').join('')
+ $('lock').textContent=mastered?'Terbuka ✓':'Terkunci'
+ $('words').innerHTML=entries.map(([word,meaning])=>{
+   const done=word!=='durung'||mastered
+   return '<li><span>'+(done?'✓':'○')+'</span><div>'+word+'<small>'+meaning+' · '+(done?'Dikuasai':understood?'Coba pakai sendiri':'Perlu latihan')+'</small></div></li>'
+ }).join('')
+}
+function person(name,task){
+ return '<div class="person"><span class="avatar" aria-hidden="true" style="--tint:var(--chart-'+(name==='Wulan'?'2,SeaGreen':'1,SteelBlue')+')">'+name[0]+'</span><div><b>'+name+'</b><div class="meta">'+task+'</div></div></div>'
+}
+function show(next,initial=false){
+ lookedUp=false
+ phase=next
+ $('kamus').open=false
+ status()
+ const {verb,indo}=scenes[scene]
+ const wulan=person('Wulan','Belajar · Pahami jawabannya')
+ const bima=person('Bima','Ngobrol · Pakai sendiri')
+ let html
+ if(next==='meaning'){
+   html=wulan+'<div><p>Kamu bertanya, “Wis '+verb+'?”</p><p class="speech">“Durung.”</p></div><p>Apa maksud Wulan?</p><div class="options"><button data-action="miss">Sudah '+indo+'</button><button data-action="correct">Belum '+indo+'</button><button data-action="miss">Tidak mau '+indo+'</button></div>'
+ }else if(next==='ready'){
+   html=wulan+'<p class="speech">Betul, Wulan belum '+indo+'.</p><p>Sekarang giliran Bima. Kalian bertemu di warung.</p><button class="primary" data-action="bridge">Coba bersama Bima</button>'
+ }else if(next==='bridge'){
+   html=person('Bima','Ngobrol · Di warung')+'<p class="speech">“Gelem banyu?”</p><p>Bima menawarkan apa?</p><div class="options"><button data-action="use">Air</button><button data-action="water">Kopi</button></div>'
+ }else if(next==='water'){
+   html=person('Bima','Ngobrol · Di warung')+'<p>“Banyu” berarti “air”. Bima menawarkan air minum.</p><button class="primary" data-action="use">Lanjut</button>'
+ }else if(next==='use'){
+   html=bima+'<p class="speech">“Wis '+verb+'?”</p><p id="instruction">Jawab dalam bahasa Jawa bahwa kamu belum '+indo+'. Satu kata saja cukup.</p><form><input aria-labelledby="instruction" placeholder="Balas Bima…" autocomplete="off" autocapitalize="off" required><button class="primary">Kirim</button></form><div><button class="link" data-action="help">Lihat contoh jawaban</button></div>'
+ }else if(next==='help'||next==='miss'||next==='unsure'){
+   html=person('Wulan','Belajar · Contoh jawaban')+'<div><p class="speech">“Durung” berarti “belum”.</p><p>“Durung '+verb+'” berarti “belum '+indo+'”.</p></div><p>'+(next==='unsure'?'Jawabanmu belum bisa dinilai. Coba pertanyaan lain.':next==='miss'?'Coba bandingkan dengan “wis”.':'Coba lagi dengan pertanyaan lain.')+' Kamu tetap menguasai 14 kata dan ungkapan.</p><button class="primary" data-action="contrast">Latihan singkat</button>'
+ }else if(next==='contrast'){
+   html=person('Wulan','Belajar · Ingat kembali')+'<p class="speech">“Wis '+verb+'.”</p><p>Apa maksud Wulan?</p><div class="options"><button data-action="retry">Sudah '+indo+'</button><button data-action="explain">Mau '+indo+'</button></div>'
+ }else if(next==='explain'){
+   html=person('Wulan','Belajar · Ingat kembali')+'<p>“Wis” berarti “sudah”. Kalau mau mengatakan “mau”, gunakan “gelem”.</p><button class="primary" data-action="retry">Coba pertanyaan lain</button>'
+ }else{
+   html=person('Bima','Ngobrol · Berhasil')+'<p class="speech">Kamu bisa memakai “durung” sendiri!</p><p>Semua kata dan ungkapan di unit ini sudah kamu kuasai. Di unit berikutnya, kenali keluarga Bima sambil mengulang kosakata ini.</p><button data-action="collection">Lihat 15 kata dan ungkapan di Kamus</button>'
+ }
+ $('stage').innerHTML=html
+ if(!initial) $('stage').focus({preventScroll:true})
+}
+function start(initial=false){scene=0;understood=false;mastered=false;show('meaning',initial)}
+$('reset').onclick=()=>start()
+$('stage').onclick=e=>{
+ const action=e.target.dataset.action
+ if(!action)return
+ if(lookedUp){show('contrast');return}
+ if(action==='correct'){understood=true;scene=1-scene;show('ready')}
+ else if(action==='retry'){scene=1-scene;show(understood?'use':'meaning')}
+ else if(action==='collection'){$('kamus').open=true}
+ else show(action)
+}
+$('stage').onsubmit=e=>{
+ e.preventDefault()
+ if(lookedUp){show('contrast');return}
+ const reply=e.target.querySelector('input').value.toLowerCase().trim().replace(/[.!?,]+$/g,'').trim().replace(/\s+/g,' ')
+ if(!reply)return
+ const answer='durung '+scenes[scene].verb
+ if(understood && ['durung','aku durung',answer,'aku '+answer].includes(reply)){
+   mastered=true;show('done')
+ }else show(reply==='wis'?'miss':'unsure')
+}
+$('kamus').ontoggle=()=>{
+ if($('kamus').open && (phase==='meaning'||phase==='use')){
+   lookedUp=true
+   $('stage').innerHTML=person('Wulan','Belajar · Dengan bantuan')+'<p>Kamu bisa melihat arti kata di Kamus. Setelah itu, coba pertanyaan lain tanpa bantuan.</p><button class="primary" data-action="contrast">Latihan singkat</button>'
+ }
+}
+start(true)
+</script>
+</html>

@@ -59,14 +59,27 @@ final class DictionaryStore {
         indexByWord[entry.id] ?? [entry]
     }
 
-    func filteredEntries(query: String, filter: DictionaryFilter) -> [DictionaryEntry] {
+    /// Progress can include phrases or newer course content missing from the offline dictionary.
+    func learnedEntries(for words: [String]) -> [DictionaryEntry] {
+        var seen = Set<String>()
+        return words.compactMap { raw in
+            let word = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            let key = word.lowercased()
+            guard !word.isEmpty, seen.insert(key).inserted else { return nil }
+            return indexByWord[key]?.first
+                ?? DictionaryEntry(word: word, definition: "", labels: [], exampleSentence: "")
+        }
+    }
+
+    func filteredEntries(query: String, filter: DictionaryFilter, in collection: [DictionaryEntry]? = nil) -> [DictionaryEntry] {
+        let source = collection ?? entries
         let term = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        if term.isEmpty && filter == .all { return entries }
+        if term.isEmpty && filter == .all { return source }
 
         func matches(_ entry: DictionaryEntry) -> Bool {
             switch filter {
             case .all: true
-            case .ngoko: !entry.isKrama
+            case .ngoko: !entry.definition.isEmpty && !entry.isKrama
             case .krama: entry.isKrama
             case .bookmarked: isBookmarked(entry)
             case .kataKerja, .kataBenda, .kataSifat:
@@ -77,7 +90,7 @@ final class DictionaryStore {
         var exact: [DictionaryEntry] = []
         var prefix: [DictionaryEntry] = []
         var contains: [DictionaryEntry] = []
-        for entry in entries {
+        for entry in source {
             let word = entry.id
             let wordMatches = term.isEmpty || word.contains(term)
             guard let match = meanings(of: entry).first(where: {

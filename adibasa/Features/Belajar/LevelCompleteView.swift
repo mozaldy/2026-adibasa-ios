@@ -72,7 +72,7 @@ struct LevelCompleteView: View {
                 if !learnedWords.isEmpty {
                     AdibasaCard(padding: 16) {
                         VStack(alignment: .leading, spacing: 10) {
-                            Text("Kata baru yang dilatih")
+                            Text("Kata baru di Kamus")
                                 .font(AdibasaTheme.subheading)
                                 .foregroundStyle(AdibasaTheme.brandBrown)
                             LazyVGrid(columns: [GridItem(.adaptive(minimum: 128))], alignment: .leading) {

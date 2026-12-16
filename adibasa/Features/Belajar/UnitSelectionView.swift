@@ -127,7 +127,7 @@ struct UnitSelectionView: View {
 
     private func unitButton(_ unit: JourneyUnit, index: Int, width: CGFloat) -> some View {
         let active = index == (focusedIndex ?? current)
-        let complete = unit.isFinished(progress)
+        let complete = course.isUnitFinished(at: index, progress: progress)
         let alignRight = index.isMultiple(of: 2)
         return Button {
             Haptics.light()

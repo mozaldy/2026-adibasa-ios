@@ -31,5 +31,6 @@ playground.xcworkspace
 *.imatrix
 
 # Build scratch artifacts
+__pycache__/
 build/
 tmp/

@@ -1,61 +1,97 @@
 import SwiftUI
 
 struct KamusTabView: View {
-    @Environment(AppState.self) private var appState
+    private enum Scope { case learned, dictionary }
 
+    @Environment(AppState.self) private var appState
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @State private var scope = Scope.learned
     @State private var searchText = ""
     @State private var selectedFilter: DictionaryFilter = .all
     @State private var selectedEntry: DictionaryEntry?
+    @State private var practiceAfterDismiss: DictionaryEntry?
 
     private var store: DictionaryStore { appState.dictionaryStore }
-    @Environment(\.dynamicTypeSize) private var typeSize
+    private var progress: UserProgress { appState.currentUser.progress }
+    private var query: String { searchText.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     var body: some View {
-        let entries = store.filteredEntries(query: searchText, filter: selectedFilter)
+        let learned = store.learnedEntries(for: progress.learnedWords)
+        let entries = store.filteredEntries(query: query, filter: selectedFilter,
+                                            in: scope == .learned ? learned : nil)
         NavigationStack {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 12) {
-                    if searchText.isEmpty && selectedFilter == .all, let word = store.wordOfTheDay() {
-                        AdibasaCard {
-                            VStack(alignment: .leading, spacing: 8) {
-                                Label("Kata hari ini", systemImage: "sun.max.fill")
-                                    .font(.subheadline.bold())
-                                    .foregroundStyle(AdibasaTheme.brandGreenDark)
-                                wordRow(word, featured: true)
-                                if !word.exampleSentence.isEmpty {
-                                    Text("“\(word.exampleSentence)”")
-                                        .font(.system(.body, design: .serif).italic())
-                                        .foregroundStyle(AdibasaTheme.secondaryInk)
+                    if scope == .dictionary && !store.isLoaded {
+                        ContentUnavailableView("Kamus belum tersedia", systemImage: "book.closed",
+                                               description: Text("Coba buka kembali Adibasa."))
+                    } else if scope == .learned && learned.isEmpty && query.isEmpty {
+                        firstLesson
+                    } else {
+                        resultsHeader(count: entries.count)
+                        if entries.isEmpty {
+                            emptyResults
+                        } else if scope == .learned && query.isEmpty {
+                            let groups = VocabularyGroup.sections(entries: entries, progress: progress,
+                                                                  course: appState.learningCourse)
+                            ForEach(groups) { group in
+                                if let title = group.title {
+                                    Text(title)
+                                        .font(.subheadline.bold())
+                                        .foregroundStyle(AdibasaTheme.brandGreenDark)
+                                        .accessibilityAddTraits(.isHeader)
+                                        .padding(.top, 4)
                                 }
+                                AdibasaCard(padding: 14) {
+                                    VStack(spacing: 10) {
+                                        ForEach(group.entries) { entry in
+                                            if entry.id != group.entries.first?.id { Divider() }
+                                            wordRow(entry)
+                                        }
+                                    }
+                                }
+                            }
+                        } else {
+                            if scope == .dictionary && query.isEmpty && selectedFilter == .all,
+                               let word = store.wordOfTheDay() {
+                                dailyWord(word)
+                            }
+                            ForEach(entries) { entry in
+                                wordRow(entry)
+                                Divider()
                             }
                         }
                     }
-
-                    filters
-                    if !store.isLoaded {
-                        ContentUnavailableView("Kamus belum tersedia", systemImage: "book.closed",
-                                               description: Text("Coba buka kembali Adibasa."))
-                    } else if entries.isEmpty {
-                        emptyResults
-                    } else {
-                        Text("\(entries.count) kata")
-                            .font(.subheadline)
-                            .foregroundStyle(AdibasaTheme.secondaryInk)
-                        ForEach(entries) { entry in
-                            wordRow(entry)
-                            Divider()
-                        }
-                    }
                 }
-                .padding(16)
+                .padding(.horizontal, 16)
+                .padding(.bottom, 16)
+            }
+            .id(scope)
+            .safeAreaInset(edge: .top, spacing: 0) {
+                Picker("Daftar kata", selection: $scope) {
+                    Text("Dipelajari").tag(Scope.learned)
+                    Text("Semua kata").tag(Scope.dictionary)
+                }
+                .pickerStyle(.segmented)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 10)
+                .background(AdibasaTheme.surfaceCream, ignoresSafeAreaEdges: [])
             }
             .background(AdibasaTheme.surfaceCream)
             .navigationTitle("Kamus")
             .searchable(text: $searchText, prompt: "Cari kata Jawa atau Indonesia")
-            .sheet(item: $selectedEntry) { entry in
+            .onChange(of: scope) { selectedFilter = .all }
+            .task {
+                if !learned.isEmpty { await appState.loadCourseIfNeeded() }
+            }
+            .sheet(item: $selectedEntry, onDismiss: {
+                guard let chosen = practiceAfterDismiss else { return }
+                practiceAfterDismiss = nil
+                appState.practiceWordInNgobrol(chosen)
+            }) { entry in
                 WordDetailSheet(entry: entry) { chosen in
+                    practiceAfterDismiss = chosen
                     selectedEntry = nil
-                    appState.practiceWordInNgobrol(chosen)
                 }
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
@@ -63,28 +99,21 @@ struct KamusTabView: View {
         }
     }
 
-    private var filters: some View {
+    private func resultsHeader(count: Int) -> some View {
         let layout = typeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout(spacing: 8))
+            ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout())
         return layout {
-            ForEach([DictionaryFilter.all, .bookmarked]) { filter in
-                let selected = selectedFilter == filter
-                Button {
-                    selectedFilter = filter
-                } label: {
-                    HStack(spacing: 5) {
-                        if selected { Image(systemName: "checkmark") }
-                        Text(filter.rawValue)
-                    }
-                    .font(.subheadline.bold())
-                    .foregroundStyle(selected ? AdibasaTheme.onAction : AdibasaTheme.brandBrown)
-                    .padding(.horizontal, 14)
-                    .frame(minHeight: 44)
-                    .background(selected ? AdibasaTheme.brandGreen : AdibasaTheme.surfaceCard, in: Capsule())
+            Group {
+                if !query.isEmpty || selectedFilter != .all {
+                    Text("\(count) hasil")
+                } else if scope == .learned {
+                    Text("\(count) kata dipelajari")
+                } else {
+                    Text("\(count) kata")
                 }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(selected ? .isSelected : [])
             }
+            .font(.subheadline)
+            .foregroundStyle(AdibasaTheme.secondaryInk)
             if !typeSize.isAccessibilitySize { Spacer() }
             Menu {
                 Picker("Filter", selection: $selectedFilter) {
@@ -93,25 +122,40 @@ struct KamusTabView: View {
                     }
                 }
             } label: {
-                let active = selectedFilter != .all && selectedFilter != .bookmarked
-                Label(active ? selectedFilter.rawValue : "Filter", systemImage: "line.3.horizontal.decrease")
+                Label(selectedFilter == .all ? "Filter" : selectedFilter.rawValue,
+                      systemImage: selectedFilter == .all ? "line.3.horizontal.decrease" : selectedFilter.icon)
                     .font(.subheadline.bold())
                     .frame(minHeight: 44)
             }
         }
     }
 
+    private var firstLesson: some View {
+        ContentUnavailableView {
+            Label("Belum ada kata yang dipelajari", systemImage: "book.closed")
+        } description: {
+            Text("Setiap kali kamu menyelesaikan pelajaran, kata baru akan muncul di sini.")
+        } actions: {
+            Button("Buka Belajar") { appState.selectedTab = .belajar }
+                .buttonStyle(AdibasaPrimaryButtonStyle())
+        }
+        .padding(.top, 32)
+    }
+
     private var emptyResults: some View {
         VStack(spacing: 12) {
-            if selectedFilter == .bookmarked && store.bookmarkedWords.isEmpty {
-                Label("Belum ada kata tersimpan", systemImage: "bookmark")
+            if selectedFilter == .bookmarked && query.isEmpty {
+                Label("Belum ada kata tersimpan di sini", systemImage: "bookmark")
                 Text("Ketuk penanda di samping kata untuk menyimpannya.")
                     .font(.body)
             } else {
-                Text(searchText.isEmpty ? "Belum ada hasil" : "Tidak ada hasil untuk “\(searchText)”")
+                Text(query.isEmpty ? "Belum ada hasil" : "Tidak ada hasil untuk “\(query)”")
             }
             if selectedFilter != .all {
-                Button("Cari di semua kata") { selectedFilter = .all }
+                Button("Hapus filter") { selectedFilter = .all }
+                    .buttonStyle(AdibasaSecondaryButtonStyle())
+            } else if scope == .learned {
+                Button("Cari di semua kata") { scope = .dictionary }
                     .buttonStyle(AdibasaSecondaryButtonStyle())
             }
         }
@@ -122,8 +166,24 @@ struct KamusTabView: View {
         .frame(maxWidth: .infinity)
     }
 
+    private func dailyWord(_ word: DictionaryEntry) -> some View {
+        AdibasaCard {
+            VStack(alignment: .leading, spacing: 8) {
+                Label("Kata hari ini", systemImage: "sun.max.fill")
+                    .font(.subheadline.bold())
+                    .foregroundStyle(AdibasaTheme.brandGreenDark)
+                wordRow(word, featured: true)
+                if !word.exampleSentence.isEmpty {
+                    Text("“\(word.exampleSentence)”")
+                        .font(.system(.body, design: .serif).italic())
+                        .foregroundStyle(AdibasaTheme.secondaryInk)
+                }
+            }
+        }
+    }
+
     private func wordRow(_ entry: DictionaryEntry, featured: Bool = false) -> some View {
-        HStack(alignment: .top, spacing: 8) {
+        HStack(alignment: .center, spacing: 8) {
             Button {
                 selectedEntry = entry
             } label: {
@@ -131,16 +191,19 @@ struct KamusTabView: View {
                     Text(entry.word)
                         .font(featured ? AdibasaTheme.displayTitle : AdibasaTheme.word)
                     let count = store.meanings(of: entry).count
-                    Text(count > 1 ? "\(entry.registerBadge) · \(count) arti" : entry.registerBadge)
-                        .font(.caption.bold())
-                        .foregroundStyle(AdibasaTheme.brandGreenDark)
-                    Text(entry.definition)
+                    if scope == .dictionary {
+                        Text(count > 1 ? "\(entry.registerBadge) · \(count) arti" : entry.registerBadge)
+                            .font(.caption.bold())
+                            .foregroundStyle(AdibasaTheme.brandGreenDark)
+                    }
+                    Text(entry.definition.isEmpty ? "Arti belum tersedia" : entry.definition)
                         .font(.body)
+                        .foregroundStyle(scope == .learned ? AdibasaTheme.secondaryInk : AdibasaTheme.brandBrown)
                         .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
                 }
                 .multilineTextAlignment(.leading)
                 .foregroundStyle(AdibasaTheme.brandBrown)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)

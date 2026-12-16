@@ -126,8 +126,28 @@ final class FirestoreService {
         if !outcome.newWordsAdded.isEmpty {
             updates["progress.learned_words"] = FieldValue.arrayUnion(outcome.newWordsAdded)
         }
+        if !outcome.updatedProgress.senseProgress.isEmpty {
+            updates["progress.sense_progress"] = Self.encodeSenseProgressDictionary(outcome.updatedProgress.senseProgress)
+        }
+        if !outcome.updatedProgress.completedUnits.isEmpty {
+            updates["progress.completed_units"] = Self.encodeCompletedUnitsDictionary(outcome.updatedProgress.completedUnits)
+        }
 
         try await ref.updateData(updates)
+    }
+
+    func writeMasterySnapshot(uid: String, progress: UserProgress) async throws {
+        var updates: [String: Any] = [
+            "progress.sense_progress": Self.encodeSenseProgressDictionary(progress.senseProgress),
+            "progress.completed_units": Self.encodeCompletedUnitsDictionary(progress.completedUnits),
+            "progress.evidence_events": Self.encodeEvidenceEventsArray(progress.evidenceEvents),
+            "progress.learned_words": progress.learnedWords,
+            "updated_at": FieldValue.serverTimestamp(),
+        ]
+        if !progress.legacyUnresolvedWords.isEmpty {
+            updates["progress.legacy_unresolved_words"] = progress.legacyUnresolvedWords
+        }
+        try await userRef(uid: uid).updateData(updates)
     }
 
     func writeMergedProgress(uid: String, progress: UserProgress) async throws {
@@ -207,7 +227,76 @@ final class FirestoreService {
         if let last = progress.lastActivityDate {
             dict["last_activity_date"] = Timestamp(date: last)
         }
+        if !progress.senseProgress.isEmpty {
+            dict["sense_progress"] = encodeSenseProgressDictionary(progress.senseProgress)
+        }
+        if !progress.completedUnits.isEmpty {
+            dict["completed_units"] = encodeCompletedUnitsDictionary(progress.completedUnits)
+        }
+        if !progress.evidenceEvents.isEmpty {
+            dict["evidence_events"] = encodeEvidenceEventsArray(progress.evidenceEvents)
+        }
+        if !progress.legacyUnresolvedWords.isEmpty {
+            dict["legacy_unresolved_words"] = progress.legacyUnresolvedWords
+        }
         return dict
+    }
+
+    nonisolated static func encodeSenseProgressDictionary(_ map: [String: SenseMasteryRecord]) -> [String: Any] {
+        var out: [String: Any] = [:]
+        for (senseId, record) in map {
+            var item: [String: Any] = [
+                "sense_id": record.senseId,
+                "exposure_count": record.exposureCount,
+                "supported_attempts": record.supportedAttempts,
+                "supported_successes": record.supportedSuccesses,
+                "unaided_comprehension_contexts": record.unaidedComprehensionContexts,
+                "unaided_production_contexts": record.unaidedProductionContexts,
+                "needs_retry": record.needsRetry,
+                "review_interval_days": record.reviewIntervalDays,
+            ]
+            if let d = record.introducedAt { item["introduced_at"] = Timestamp(date: d) }
+            if let d = record.lastAttemptAt { item["last_attempt_at"] = Timestamp(date: d) }
+            if let d = record.lastUnaidedSuccessAt { item["last_unaided_success_at"] = Timestamp(date: d) }
+            if let d = record.lastMissedAt { item["last_missed_at"] = Timestamp(date: d) }
+            if let d = record.nextReviewAt { item["next_review_at"] = Timestamp(date: d) }
+            if let d = record.masteredAt { item["mastered_at"] = Timestamp(date: d) }
+            out[senseId] = item
+        }
+        return out
+    }
+
+    nonisolated static func encodeCompletedUnitsDictionary(_ map: [String: UnitCompletionRecord]) -> [String: Any] {
+        var out: [String: Any] = [:]
+        for (unitKey, rec) in map {
+            out[unitKey] = [
+                "unit_key": rec.unitKey,
+                "catalog_revision": rec.catalogRevision,
+                "completed_at": Timestamp(date: rec.completedAt),
+                "earned_via_legacy": rec.earnedViaLegacy,
+            ]
+        }
+        return out
+    }
+
+    nonisolated static func encodeEvidenceEventsArray(_ events: [LearningEvidenceEvent]) -> [[String: Any]] {
+        events.suffix(250).map { ev in
+            [
+                "id": ev.id,
+                "sense_id": ev.senseId,
+                "activity_id": ev.activityId,
+                "context_id": ev.contextId,
+                "skill": ev.skill.rawValue,
+                "first_attempt_correct": ev.firstAttemptCorrect,
+                "hint_used": ev.hintUsed,
+                "lookup_used": ev.lookupUsed,
+                "visual_cue_revealed": ev.visualCueRevealed,
+                "retry_count": ev.retryCount,
+                "timestamp": Timestamp(date: ev.timestamp),
+                "content_revision": ev.contentRevision,
+                "source": ev.source.rawValue,
+            ]
+        }
     }
 
     nonisolated static func decodeAppUser(uid: String, data: [String: Any]) throws -> AppUser {

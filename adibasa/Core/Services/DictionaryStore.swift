@@ -9,6 +9,7 @@ final class DictionaryStore {
     private(set) var isLoaded = false
 
     private var indexByWord: [String: [DictionaryEntry]] = [:]
+    private var indexBySenseId: [String: DictionaryEntry] = [:]
     private let defaults: UserDefaults
     private let bookmarksKey = "adibasa.v2.kamus.bookmarks"
 
@@ -47,10 +48,41 @@ final class DictionaryStore {
     private func setEntries(_ decoded: [DictionaryEntry]) {
         // Keep the original ordering of senses, including their examples and register.
         indexByWord = Dictionary(grouping: decoded, by: \.id)
+        var bySense: [String: DictionaryEntry] = [:]
+        for entry in decoded {
+            if let senseId = entry.senseId, !senseId.isEmpty {
+                bySense[senseId] = entry
+            }
+        }
+        indexBySenseId = bySense
         entries = indexByWord.values.compactMap(\.first).sorted {
             $0.word.localizedCaseInsensitiveCompare($1.word) == .orderedAscending
         }
         self.isLoaded = true
+    }
+
+    func entry(forSenseId senseId: String) -> DictionaryEntry? {
+        if let direct = indexBySenseId[senseId] {
+            return direct
+        }
+        guard let sense = VocabularyCatalog.sense(for: senseId) else { return nil }
+        if let hit = indexByWord[sense.dictionaryWord.lowercased()]?.first {
+            return hit
+        }
+        return DictionaryEntry(
+            word: sense.form,
+            definition: sense.glossIndonesian,
+            labels: sense.partOfSpeech,
+            exampleSentence: sense.exampleSentence,
+            senseId: sense.id
+        )
+    }
+
+    func resolvedSense(for entry: DictionaryEntry) -> VocabularySense? {
+        if let senseId = entry.senseId, let sense = VocabularyCatalog.sense(for: senseId) {
+            return sense
+        }
+        return VocabularyCatalog.sense(matchingLegacyWord: entry.word)
     }
 
     // MARK: - Search & Filter
@@ -69,6 +101,35 @@ final class DictionaryStore {
             return indexByWord[key]?.first
                 ?? DictionaryEntry(word: word, definition: "", labels: [], exampleSentence: "")
         }
+    }
+
+    /// Combines legacy `learnedWords` and sense-ID progress records without duplicates.
+    func learnedEntries(for progress: UserProgress) -> [DictionaryEntry] {
+        var seenKeys = Set<String>()
+        var result: [DictionaryEntry] = []
+
+        // First include entries from senseProgress in introduction order.
+        let orderedSenses = progress.senseProgress.values
+            .filter { $0.isIntroduced }
+            .sorted { ($0.introducedAt ?? .distantPast) < ($1.introducedAt ?? .distantPast) }
+        for record in orderedSenses {
+            if let entry = entry(forSenseId: record.senseId) {
+                let key = entry.senseId ?? entry.id
+                if seenKeys.insert(key).inserted {
+                    seenKeys.insert(entry.id)
+                    result.append(entry)
+                }
+            }
+        }
+
+        // Preserve any legacy learned words not already represented by a sense ID.
+        for legacy in learnedEntries(for: progress.learnedWords) {
+            let key = legacy.senseId ?? legacy.id
+            if seenKeys.insert(key).inserted && seenKeys.insert(legacy.id).inserted {
+                result.append(legacy)
+            }
+        }
+        return result
     }
 
     func filteredEntries(query: String, filter: DictionaryFilter, in collection: [DictionaryEntry]? = nil) -> [DictionaryEntry] {
@@ -115,7 +176,43 @@ final class DictionaryStore {
         let relatedMatches: [DictionaryEntry]
     }
 
-    func lookup(word rawWord: String) -> LookupResult {
+    func lookup(word rawWord: String, inSentence sentence: String? = nil) -> LookupResult {
+        // Prefer longest multi-word catalog phrase (e.g., "matur nuwun" over "matur",
+        // "piye kabare?" over "piye", "gak usah legi" over "legi").
+        if let sentence,
+           let phraseSense = VocabularyCatalog.longestPhraseMatch(in: sentence, containingToken: rawWord),
+           let phraseEntry = entry(forSenseId: phraseSense.id) {
+            let singleHit = lookupSingleWord(rawWord)
+            var related: [DictionaryEntry] = []
+            if let single = singleHit.exactMatch, single.id != phraseEntry.id {
+                related.append(single)
+            }
+            for item in singleHit.relatedMatches where item.id != phraseEntry.id && !related.contains(item) {
+                related.append(item)
+            }
+            return LookupResult(
+                queriedWord: phraseEntry.word,
+                exactMatch: phraseEntry,
+                relatedMatches: Array(related.prefix(4))
+            )
+        }
+        return lookupSingleWord(rawWord)
+    }
+
+    private func lookupSingleWord(_ rawWord: String) -> LookupResult {
+        let trimmedLower = rawWord.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if let direct = indexByWord[trimmedLower]?.first {
+            let related = entries.filter {
+                let lower = $0.word.lowercased()
+                return lower != direct.word.lowercased() && lower.hasPrefix(trimmedLower)
+            }.prefix(4)
+            return LookupResult(
+                queriedWord: rawWord,
+                exactMatch: direct,
+                relatedMatches: Array(related)
+            )
+        }
+
         let candidates = JavaneseWordTokenizer.candidateLemmas(for: rawWord)
         for candidate in candidates {
             if let hit = indexByWord[candidate]?.first {

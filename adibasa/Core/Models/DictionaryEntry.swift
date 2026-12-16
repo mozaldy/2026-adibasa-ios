@@ -2,16 +2,32 @@ import Foundation
 
 nonisolated struct DictionaryEntry: Codable, Identifiable, Hashable, Sendable {
     var id: String { word.lowercased() }
+    let senseId: String?
     let word: String
     let definition: String
     let labels: [String]
     let exampleSentence: String
 
     enum CodingKeys: String, CodingKey {
+        case senseId = "sense_id"
         case word
         case definition
         case labels
         case exampleSentence = "example_sentence"
+    }
+
+    init(
+        word: String,
+        definition: String,
+        labels: [String],
+        exampleSentence: String,
+        senseId: String? = nil
+    ) {
+        self.senseId = senseId
+        self.word = word
+        self.definition = definition
+        self.labels = labels
+        self.exampleSentence = exampleSentence
     }
 
     var isKrama: Bool {
@@ -151,12 +167,25 @@ nonisolated struct VocabularyGroup: Identifiable {
         var remaining = Dictionary(entries.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         var groups: [Self] = []
         for (lesson, _) in completed {
-            let words = lesson.challenges.compactMap { challenge -> DictionaryEntry? in
-                guard let word = challenge.wordToLearn else { return nil }
-                return remaining.removeValue(forKey: word.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())
+            var lessonEntries: [DictionaryEntry] = []
+            for challenge in lesson.challenges {
+                if let word = challenge.wordToLearn {
+                    let key = word.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+                    if let hit = remaining.removeValue(forKey: key) {
+                        lessonEntries.append(hit)
+                    }
+                }
+                for senseId in challenge.resolvedAssessedSenseIds {
+                    if let sense = VocabularyCatalog.sense(for: senseId) {
+                        let key = sense.dictionaryWord.lowercased()
+                        if let hit = remaining.removeValue(forKey: key) {
+                            lessonEntries.append(hit)
+                        }
+                    }
+                }
             }
-            if !words.isEmpty {
-                groups.append(Self(id: lesson.id, title: lesson.title, entries: words))
+            if !lessonEntries.isEmpty {
+                groups.append(Self(id: lesson.id, title: lesson.title, entries: lessonEntries))
             }
         }
         groups.reverse()

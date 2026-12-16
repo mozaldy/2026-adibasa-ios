@@ -7,6 +7,11 @@ nonisolated struct UserProgress: Codable, Hashable, Sendable {
     var lessonProgress: [String: LessonProgress] = [:]
     var learnedWords: [String] = []
     var lastActivityDate: Date? = nil
+    var senseProgress: [String: SenseMasteryRecord] = [:]
+    var evidenceEvents: [LearningEvidenceEvent] = []
+    var completedUnits: [String: UnitCompletionRecord] = [:]
+    var legacyUnresolvedWords: [String] = []
+    var unrecognizedReplyReports: [UnrecognizedReplyReport] = []
 
     enum CodingKeys: String, CodingKey {
         case currentStreak = "current_streak"
@@ -15,6 +20,11 @@ nonisolated struct UserProgress: Codable, Hashable, Sendable {
         case lessonProgress = "lesson_progress"
         case learnedWords = "learned_words"
         case lastActivityDate = "last_activity_date"
+        case senseProgress = "sense_progress"
+        case evidenceEvents = "evidence_events"
+        case completedUnits = "completed_units"
+        case legacyUnresolvedWords = "legacy_unresolved_words"
+        case unrecognizedReplyReports = "unrecognized_reply_reports"
     }
 
     init(
@@ -23,7 +33,12 @@ nonisolated struct UserProgress: Codable, Hashable, Sendable {
         totalStars: Int = 0,
         lessonProgress: [String: LessonProgress] = [:],
         learnedWords: [String] = [],
-        lastActivityDate: Date? = nil
+        lastActivityDate: Date? = nil,
+        senseProgress: [String: SenseMasteryRecord] = [:],
+        evidenceEvents: [LearningEvidenceEvent] = [],
+        completedUnits: [String: UnitCompletionRecord] = [:],
+        legacyUnresolvedWords: [String] = [],
+        unrecognizedReplyReports: [UnrecognizedReplyReport] = []
     ) {
         self.currentStreak = currentStreak
         self.highestStreak = highestStreak
@@ -31,6 +46,11 @@ nonisolated struct UserProgress: Codable, Hashable, Sendable {
         self.lessonProgress = lessonProgress
         self.learnedWords = learnedWords
         self.lastActivityDate = lastActivityDate
+        self.senseProgress = senseProgress
+        self.evidenceEvents = evidenceEvents
+        self.completedUnits = completedUnits
+        self.legacyUnresolvedWords = legacyUnresolvedWords
+        self.unrecognizedReplyReports = unrecognizedReplyReports
     }
 
     init(from decoder: Decoder) throws {
@@ -41,6 +61,29 @@ nonisolated struct UserProgress: Codable, Hashable, Sendable {
         self.lessonProgress = try c.decodeIfPresent([String: LessonProgress].self, forKey: .lessonProgress) ?? [:]
         self.learnedWords = try c.decodeIfPresent([String].self, forKey: .learnedWords) ?? []
         self.lastActivityDate = try c.decodeIfPresent(Date.self, forKey: .lastActivityDate)
+        self.senseProgress = try c.decodeIfPresent([String: SenseMasteryRecord].self, forKey: .senseProgress) ?? [:]
+        self.evidenceEvents = try c.decodeIfPresent([LearningEvidenceEvent].self, forKey: .evidenceEvents) ?? []
+        self.completedUnits = try c.decodeIfPresent([String: UnitCompletionRecord].self, forKey: .completedUnits) ?? [:]
+        self.legacyUnresolvedWords = try c.decodeIfPresent([String].self, forKey: .legacyUnresolvedWords) ?? []
+        self.unrecognizedReplyReports = try c.decodeIfPresent([UnrecognizedReplyReport].self, forKey: .unrecognizedReplyReports) ?? []
+    }
+
+    func masteryRecord(for senseId: String) -> SenseMasteryRecord {
+        senseProgress[senseId] ?? SenseMasteryRecord(senseId: senseId)
+    }
+
+    func isSenseMastered(_ senseId: String) -> Bool {
+        senseProgress[senseId]?.isMastered ?? false
+    }
+
+    func dueReviewSenseIds(at now: Date = Date()) -> [String] {
+        senseProgress.values
+            .filter { $0.isIntroduced && $0.isDueForReview(at: now) }
+            .sorted { lhs, rhs in
+                if lhs.needsRetry != rhs.needsRetry { return lhs.needsRetry }
+                return (lhs.nextReviewAt ?? .distantPast) < (rhs.nextReviewAt ?? .distantPast)
+            }
+            .map(\.senseId)
     }
 }
 
@@ -209,6 +252,298 @@ nonisolated enum ProgressCalculator {
             words.append(w)
         }
         merged.learnedWords = words
+
+        // Merge evidence events idempotently by event ID.
+        var eventMap = Dictionary(cloud.evidenceEvents.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        for event in local.evidenceEvents {
+            eventMap[event.id] = eventMap[event.id] ?? event
+        }
+        merged.evidenceEvents = eventMap.values.sorted { $0.timestamp < $1.timestamp }
+
+        // Merge per-sense mastery records conservatively without downgrading mastery.
+        var mergedSenses = cloud.senseProgress
+        for (senseId, localRecord) in local.senseProgress {
+            if let cloudRecord = mergedSenses[senseId] {
+                mergedSenses[senseId] = mergeSenseRecord(local: localRecord, cloud: cloudRecord)
+            } else {
+                mergedSenses[senseId] = localRecord
+            }
+        }
+        merged.senseProgress = mergedSenses
+
+        // Merge completed units by stable canonical unit key (never relock earned access).
+        var mergedUnits = cloud.completedUnits
+        for (unitKey, localCompletion) in local.completedUnits {
+            if let cloudCompletion = mergedUnits[unitKey] {
+                mergedUnits[unitKey] = UnitCompletionRecord(
+                    unitKey: unitKey,
+                    catalogRevision: max(cloudCompletion.catalogRevision, localCompletion.catalogRevision),
+                    completedAt: min(cloudCompletion.completedAt, localCompletion.completedAt),
+                    earnedViaLegacy: cloudCompletion.earnedViaLegacy && localCompletion.earnedViaLegacy
+                )
+            } else {
+                mergedUnits[unitKey] = localCompletion
+            }
+        }
+        merged.completedUnits = mergedUnits
+
+        var unresolvedSet = Set(cloud.legacyUnresolvedWords.map { $0.lowercased() })
+        var unresolved = cloud.legacyUnresolvedWords
+        for w in local.legacyUnresolvedWords where unresolvedSet.insert(w.lowercased()).inserted {
+            unresolved.append(w)
+        }
+        merged.legacyUnresolvedWords = unresolved
+
+        var reportMap = Dictionary(cloud.unrecognizedReplyReports.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        for r in local.unrecognizedReplyReports {
+            reportMap[r.id] = reportMap[r.id] ?? r
+        }
+        merged.unrecognizedReplyReports = reportMap.values.sorted { $0.reportedAt < $1.reportedAt }
+
+        return merged
+    }
+
+    // MARK: - Mastery Evidence, Migration & Unit Completion
+
+    /// Applies one idempotent learning evidence event to `UserProgress` and evaluates
+    /// whether any course units have newly achieved full core mastery.
+    static func recordEvidence(
+        _ event: LearningEvidenceEvent,
+        current: UserProgress,
+        course: LearningCourse? = nil,
+        calendar: Calendar = .current
+    ) -> UserProgress {
+        // Idempotent guard: duplicate event IDs never double-count or trigger side effects.
+        guard !current.evidenceEvents.contains(where: { $0.id == event.id }) else {
+            return current
+        }
+
+        var next = current
+        next.evidenceEvents.append(event)
+        // Keep bounded event log while retaining all derived mastery state in `senseProgress`.
+        if next.evidenceEvents.count > 1000 {
+            next.evidenceEvents.removeFirst(next.evidenceEvents.count - 1000)
+        }
+
+        var record = next.senseProgress[event.senseId] ?? SenseMasteryRecord(senseId: event.senseId)
+        if record.introducedAt == nil {
+            record.introducedAt = event.timestamp
+        }
+
+        // Ensure introduced sense appears in `learnedWords` for Kamus & legacy compatibility.
+        if let sense = VocabularyCatalog.sense(for: event.senseId) {
+            let word = sense.dictionaryWord
+            if !next.learnedWords.contains(where: { $0.caseInsensitiveCompare(word) == .orderedSame }) {
+                next.learnedWords.append(word)
+            }
+        }
+
+        let wasMastered = record.isMastered
+
+        switch event.skill {
+        case .exposure:
+            record.exposureCount += 1
+
+        case .supportedAttempt:
+            record.supportedAttempts += 1
+            if event.firstAttemptCorrect {
+                record.supportedSuccesses += 1
+            } else {
+                record.needsRetry = true
+                record.lastMissedAt = event.timestamp
+                record.reviewIntervalDays = SpacedReviewSchedule.intervalsDays[0]
+                record.nextReviewAt = event.timestamp
+            }
+            record.lastAttemptAt = event.timestamp
+
+        case .unaidedComprehension:
+            record.lastAttemptAt = event.timestamp
+            if event.isUnassistedSuccess {
+                if !record.unaidedComprehensionContexts.contains(event.contextId) {
+                    record.unaidedComprehensionContexts.append(event.contextId)
+                }
+                record.lastUnaidedSuccessAt = event.timestamp
+                record.needsRetry = false
+            } else if event.firstAttemptCorrect {
+                // Correct only with hint, dictionary lookup, or revealing visual cue -> supported practice.
+                record.supportedAttempts += 1
+                record.supportedSuccesses += 1
+            } else {
+                record.needsRetry = true
+                record.lastMissedAt = event.timestamp
+                record.reviewIntervalDays = SpacedReviewSchedule.intervalsDays[0]
+                record.nextReviewAt = event.timestamp
+            }
+
+        case .unaidedProduction:
+            record.lastAttemptAt = event.timestamp
+            if event.isUnassistedSuccess {
+                if !record.unaidedProductionContexts.contains(event.contextId) {
+                    record.unaidedProductionContexts.append(event.contextId)
+                }
+                record.lastUnaidedSuccessAt = event.timestamp
+                record.needsRetry = false
+            } else if event.firstAttemptCorrect {
+                // Correct only with hint, dictionary lookup, or revealing visual cue -> supported practice.
+                record.supportedAttempts += 1
+                record.supportedSuccesses += 1
+            } else {
+                record.needsRetry = true
+                record.lastMissedAt = event.timestamp
+                record.reviewIntervalDays = SpacedReviewSchedule.intervalsDays[0]
+                record.nextReviewAt = event.timestamp
+            }
+
+        case .delayedRecall:
+            record.lastAttemptAt = event.timestamp
+            if event.isUnassistedSuccess {
+                record.lastUnaidedSuccessAt = event.timestamp
+                record.needsRetry = false
+                let nextInterval = SpacedReviewSchedule.nextIntervalDays(after: record.reviewIntervalDays, succeeded: true)
+                record.reviewIntervalDays = nextInterval
+                record.nextReviewAt = SpacedReviewSchedule.nextDate(from: event.timestamp, intervalDays: nextInterval, calendar: calendar)
+            } else if event.firstAttemptCorrect {
+                record.supportedAttempts += 1
+                record.supportedSuccesses += 1
+                let shortInterval = SpacedReviewSchedule.intervalsDays[0]
+                record.reviewIntervalDays = shortInterval
+                record.nextReviewAt = SpacedReviewSchedule.nextDate(from: event.timestamp, intervalDays: shortInterval, calendar: calendar)
+            } else {
+                record.needsRetry = true
+                record.lastMissedAt = event.timestamp
+                let shortInterval = SpacedReviewSchedule.intervalsDays[0]
+                record.reviewIntervalDays = shortInterval
+                record.nextReviewAt = event.timestamp
+            }
+        }
+
+        // Check if fresh-context comprehension + production newly earned Dikuasai.
+        if !wasMastered && record.hasFreshContextTransfer {
+            record.masteredAt = event.timestamp
+            record.needsRetry = false
+            let initialInterval = SpacedReviewSchedule.intervalsDays[0]
+            record.reviewIntervalDays = max(record.reviewIntervalDays, initialInterval)
+            record.nextReviewAt = SpacedReviewSchedule.nextDate(from: event.timestamp, intervalDays: record.reviewIntervalDays, calendar: calendar)
+        }
+
+        next.senseProgress[event.senseId] = record
+
+        if let course {
+            next = updateCompletedUnits(in: next, course: course, now: event.timestamp)
+        }
+        return next
+    }
+
+    /// Saves unit completion whenever all required senses of a unit are mastered.
+    /// Never removes an already-saved completion record.
+    static func updateCompletedUnits(
+        in progress: UserProgress,
+        course: LearningCourse,
+        now: Date = Date()
+    ) -> UserProgress {
+        var next = progress
+        for unit in course.units where !unit.requiredSenseIds.isEmpty {
+            let allMastered = unit.requiredSenseIds.allSatisfy { next.isSenseMastered($0) }
+            if allMastered {
+                if let existing = next.completedUnits[unit.canonicalId] {
+                    next.completedUnits[unit.canonicalId] = UnitCompletionRecord(
+                        unitKey: unit.canonicalId,
+                        catalogRevision: max(existing.catalogRevision, unit.catalogRevision),
+                        completedAt: existing.completedAt,
+                        earnedViaLegacy: false
+                    )
+                } else {
+                    next.completedUnits[unit.canonicalId] = UnitCompletionRecord(
+                        unitKey: unit.canonicalId,
+                        catalogRevision: unit.catalogRevision,
+                        completedAt: now,
+                        earnedViaLegacy: false
+                    )
+                }
+            }
+        }
+        return next
+    }
+
+    /// Migrates legacy `learned_words` to introduced `SenseMasteryRecord`s without
+    /// ever fabricating comprehension, production, or mastery. Ambiguous or unknown
+    /// words are retained in `legacyUnresolvedWords` and `learnedWords`.
+    static func migrateLegacyProgress(_ progress: UserProgress, now: Date = Date()) -> UserProgress {
+        var next = progress
+        var unresolvedSet = Set(next.legacyUnresolvedWords.map { $0.lowercased() })
+
+        for raw in progress.learnedWords {
+            let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty else { continue }
+            if let sense = VocabularyCatalog.sense(matchingLegacyWord: trimmed) {
+                if next.senseProgress[sense.id] == nil {
+                    next.senseProgress[sense.id] = SenseMasteryRecord(
+                        senseId: sense.id,
+                        introducedAt: progress.lastActivityDate ?? now,
+                        exposureCount: 1
+                    )
+                }
+            } else if unresolvedSet.insert(trimmed.lowercased()).inserted {
+                next.legacyUnresolvedWords.append(trimmed)
+            }
+        }
+        return next
+    }
+
+    private static func mergeSenseRecord(local: SenseMasteryRecord, cloud: SenseMasteryRecord) -> SenseMasteryRecord {
+        func earliest(_ a: Date?, _ b: Date?) -> Date? {
+            switch (a, b) {
+            case let (x?, y?): min(x, y)
+            case let (x?, nil): x
+            case let (nil, y?): y
+            case (nil, nil): nil
+            }
+        }
+        func latest(_ a: Date?, _ b: Date?) -> Date? {
+            switch (a, b) {
+            case let (x?, y?): max(x, y)
+            case let (x?, nil): x
+            case let (nil, y?): y
+            case (nil, nil): nil
+            }
+        }
+        func unionOrdered(_ a: [String], _ b: [String]) -> [String] {
+            var seen = Set<String>()
+            return (a + b).filter { seen.insert($0).inserted }
+        }
+
+        let compContexts = unionOrdered(cloud.unaidedComprehensionContexts, local.unaidedComprehensionContexts)
+        let prodContexts = unionOrdered(cloud.unaidedProductionContexts, local.unaidedProductionContexts)
+        let lastSuccess = latest(cloud.lastUnaidedSuccessAt, local.lastUnaidedSuccessAt)
+        let lastMiss = latest(cloud.lastMissedAt, local.lastMissedAt)
+        let needsRetry: Bool
+        if let lastMiss, let lastSuccess {
+            needsRetry = lastMiss > lastSuccess
+        } else if lastMiss != nil {
+            needsRetry = true
+        } else {
+            needsRetry = false
+        }
+
+        var merged = SenseMasteryRecord(
+            senseId: cloud.senseId,
+            introducedAt: earliest(cloud.introducedAt, local.introducedAt),
+            exposureCount: max(cloud.exposureCount, local.exposureCount),
+            supportedAttempts: max(cloud.supportedAttempts, local.supportedAttempts),
+            supportedSuccesses: max(cloud.supportedSuccesses, local.supportedSuccesses),
+            unaidedComprehensionContexts: compContexts,
+            unaidedProductionContexts: prodContexts,
+            lastAttemptAt: latest(cloud.lastAttemptAt, local.lastAttemptAt),
+            lastUnaidedSuccessAt: lastSuccess,
+            lastMissedAt: lastMiss,
+            needsRetry: needsRetry,
+            nextReviewAt: latest(cloud.nextReviewAt, local.nextReviewAt),
+            reviewIntervalDays: max(cloud.reviewIntervalDays, local.reviewIntervalDays),
+            masteredAt: earliest(cloud.masteredAt, local.masteredAt)
+        )
+        if merged.masteredAt == nil && merged.hasFreshContextTransfer {
+            merged.masteredAt = lastSuccess ?? latest(cloud.lastAttemptAt, local.lastAttemptAt)
+        }
         return merged
     }
 }

@@ -77,27 +77,73 @@ nonisolated enum CafeLesson {
     }
 
     static func recognition(_ answer: Reply, order: Int) -> Challenge {
-        Challenge(id: "\(id)-\(order)", order: order, question: "Apa maksud Wulan?",
-                  instruction: answer == .already ? "Di kafe bersama Wulan" : "Di lain hari, minuman baru tiba",
-                  type: .multipleChoice,
-                  wordToLearn: answer.rawValue, payload: .multipleChoice(options: [
-                    ChallengeOption(text: "Sudah minum", correct: answer == .already),
-                    ChallengeOption(text: "Belum minum", correct: answer == .notYet),
-                  ]), scene: answer == .already ? .already : .notYet)
+        let senseId = answer == .already ? "ar.adv.wis" : "ar.adv.durung"
+        return Challenge(
+            id: "\(id)-\(order)",
+            order: order,
+            question: "Apa maksud Wulan?",
+            instruction: answer == .already ? "Di kafe bersama Wulan" : "Di lain hari, minuman baru tiba",
+            type: .multipleChoice,
+            wordToLearn: answer.rawValue,
+            payload: .multipleChoice(options: [
+                ChallengeOption(text: "Sudah minum", correct: answer == .already),
+                ChallengeOption(text: "Belum minum", correct: answer == .notYet),
+            ]),
+            scene: answer == .already ? .already : .notYet,
+            assessedSenseIds: [senseId, "ar.verb.ngombe"],
+            skill: .supportedPractice,
+            contextId: "cafe_visual_\(answer.rawValue)",
+            speakerPersonaId: "char_wulan",
+            dialogueLine: "Wis ngombe? — \(answer == .already ? "Wis." : "Durung.")",
+            dialogueTranslation: answer == .already ? "Sudah minum?" : nil,
+            hasRevealingVisualCue: true
+        )
     }
 
     static func conversation(_ answer: Reply, order: Int) -> Challenge {
-        Challenge(id: "\(id)-\(order)", order: order, question: answer.instruction,
-                  instruction: "Sekarang giliranmu", type: .reply, wordToLearn: "ngombe",
-                  payload: .reply(answer), scene: .bima)
+        let senseId = answer == .already ? "ar.adv.wis" : "ar.adv.durung"
+        return Challenge(
+            id: "\(id)-\(order)",
+            order: order,
+            question: answer.instruction,
+            instruction: "Sekarang giliranmu",
+            type: .reply,
+            wordToLearn: "ngombe",
+            payload: .reply(answer),
+            scene: .bima,
+            assessedSenseIds: [senseId],
+            supportingSenseIds: ["ar.verb.ngombe"],
+            skill: .unaidedProduction,
+            contextId: "cafe_bima_prod_\(answer.rawValue)",
+            speakerPersonaId: "char_bima",
+            dialogueLine: "Wis ngombe?",
+            dialogueTranslation: nil,
+            hasRevealingVisualCue: false
+        )
     }
 
-    static let lesson = Lesson(id: id, order: 2, title: title, newChallengeCount: 3, srsChallengeCount: 0,
-                               challenges: [recognition(.already, order: 1), recognition(.notYet, order: 2),
-                                            conversation(.notYet, order: 3)])
+    static let lesson = Lesson(
+        id: id,
+        order: 2,
+        title: title,
+        newChallengeCount: 3,
+        srsChallengeCount: 0,
+        challenges: [recognition(.already, order: 1), recognition(.notYet, order: 2),
+                     conversation(.notYet, order: 3)],
+        communicativeGoal: "Membedakan “wis” (sudah) dan “durung” (belum) lewat adegan kafe bersama Wulan, lalu membalas Bima tanpa petunjuk gelas.",
+        speakerPersonaId: "char_wulan"
+    )
     static func practiceLesson(_ answer: Reply) -> Lesson {
-        Lesson(id: "\(id)_practice", order: 1, title: "Latihan bersama Bima", newChallengeCount: 1,
-               srsChallengeCount: 0, challenges: [conversation(answer, order: 1)])
+        Lesson(
+            id: "\(id)_practice",
+            order: 1,
+            title: "Latihan bersama Bima",
+            newChallengeCount: 1,
+            srsChallengeCount: 0,
+            challenges: [conversation(answer, order: 1)],
+            communicativeGoal: "Menjawab pertanyaan Bima tentang minum tanpa bantuan gambar.",
+            speakerPersonaId: "char_bima"
+        )
     }
 }
 
@@ -109,7 +155,20 @@ extension LearningCourse {
               !units.contains(where: { $0.lessons.contains { $0.id == CafeLesson.id } }) else { return self }
         var lessons = first.lessons
         lessons.insert(CafeLesson.lesson, at: 1)
-        let updated = JourneyUnit(id: first.id, title: first.title, landscape: first.landscape, lessons: lessons)
+        let updated = JourneyUnit(
+            id: first.id,
+            canonicalId: first.canonicalId,
+            title: first.title,
+            landscape: first.landscape,
+            lessons: lessons,
+            catalogRevision: first.catalogRevision,
+            communicativeGoal: first.communicativeGoal,
+            guidePersonaId: first.guidePersonaId,
+            handoffPersonaId: first.handoffPersonaId,
+            requiredSenseIds: first.requiredSenseIds,
+            supportingSenseIds: first.supportingSenseIds,
+            legacyLessonIds: first.legacyLessonIds
+        )
         return Self(title: title, units: [updated] + units.dropFirst(), isOffline: isOffline)
     }
 }

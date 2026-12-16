@@ -12,8 +12,15 @@ final class LocalProgressStore {
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         if let data = defaults.data(forKey: userKey),
-           let decoded = try? JSONDecoder().decode(AppUser.self, from: data) {
-            self.user = decoded
+           var decoded = try? JSONDecoder().decode(AppUser.self, from: data) {
+            let migrated = ProgressCalculator.migrateLegacyProgress(decoded.progress)
+            if migrated != decoded.progress {
+                decoded.progress = migrated
+                self.user = decoded
+                persist()
+            } else {
+                self.user = decoded
+            }
         } else {
             self.user = .guest()
         }
@@ -47,6 +54,7 @@ final class LocalProgressStore {
         lessonId: String,
         earnedStars: Int,
         learnedWords: [String],
+        course: LearningCourse? = nil,
         now: Date = Date()
     ) -> ProgressUpdateOutcome {
         let outcome = ProgressCalculator.applyLessonCompletion(
@@ -56,13 +64,52 @@ final class LocalProgressStore {
             learnedWords: learnedWords,
             now: now
         )
-        user.progress = outcome.updatedProgress
+        var updated = ProgressCalculator.migrateLegacyProgress(outcome.updatedProgress, now: now)
+        if let course {
+            updated = ProgressCalculator.updateCompletedUnits(in: updated, course: course, now: now)
+        }
+        user.progress = updated
         persist()
-        return outcome
+        return ProgressUpdateOutcome(
+            updatedProgress: updated,
+            lessonProgress: outcome.lessonProgress,
+            starsDelta: outcome.starsDelta,
+            streakIncremented: outcome.streakIncremented,
+            newWordsAdded: outcome.newWordsAdded
+        )
+    }
+
+    @discardableResult
+    func recordEvidence(
+        _ event: LearningEvidenceEvent,
+        course: LearningCourse? = nil
+    ) -> UserProgress {
+        let updated = ProgressCalculator.recordEvidence(
+            event,
+            current: user.progress,
+            course: course
+        )
+        guard updated != user.progress else { return user.progress }
+        user.progress = updated
+        persist()
+        return updated
+    }
+
+    func recordUnrecognizedReply(senseId: String, activityId: String, replyText: String) {
+        let trimmed = replyText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        let report = UnrecognizedReplyReport(senseId: senseId, activityId: activityId, replyText: trimmed)
+        user.progress.unrecognizedReplyReports.append(report)
+        if user.progress.unrecognizedReplyReports.count > 200 {
+            user.progress.unrecognizedReplyReports.removeFirst(user.progress.unrecognizedReplyReports.count - 200)
+        }
+        persist()
     }
 
     func replaceWithSyncedUser(_ synced: AppUser) {
-        user = synced
+        var next = synced
+        next.progress = ProgressCalculator.migrateLegacyProgress(next.progress)
+        user = next
         persist()
     }
 

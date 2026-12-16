@@ -9,6 +9,21 @@ enum AppTab: Hashable {
     case profil
 }
 
+nonisolated struct GuidedPracticeRequest: Identifiable, Hashable, Sendable {
+    let id = UUID()
+    let senseId: String
+    let partnerPersonaId: String
+    let source: LearningEvidenceSource
+
+    init(senseId: String, partnerPersonaId: String? = nil, source: LearningEvidenceSource = .guidedNgobrol) {
+        self.senseId = senseId
+        self.partnerPersonaId = partnerPersonaId
+            ?? VocabularyCatalog.sense(for: senseId)?.practiceCard?.partnerPersonaId
+            ?? "char_wulan"
+        self.source = source
+    }
+}
+
 /// Central root state for Adibasa v2.
 /// Local-first by design: works immediately without login, with optional Firebase cloud sync.
 @Observable
@@ -16,6 +31,7 @@ final class AppState {
     var selectedTab: AppTab = .ngobrol
     var pendingChatDraft: String?
     var cafePractice: CafeLesson.Reply?
+    var guidedPractice: GuidedPracticeRequest?
     private(set) var learningCourse = LearningCourse.starter
     private(set) var loadingCourse = false
     private var courseLoaded = false
@@ -27,7 +43,13 @@ final class AppState {
         let course = await firestoreService.loadLearningCourse()
         guard !Task.isCancelled else { return }
         courseLoaded = true
-        if !course.isOffline { learningCourse = course.includingCafe() }
+        if !course.isOffline {
+            let candidate = course.includingCafe()
+            let hasAnyCatalog = candidate.units.contains { $0.hasMasteryCatalog }
+            if !hasAnyCatalog || CurriculumValidator.validate(course: candidate, dictionaryEntries: dictionaryStore.entries).isValid {
+                learningCourse = candidate
+            }
+        }
     }
 
     let authService: AuthService
@@ -80,11 +102,17 @@ final class AppState {
         authService.isSignedIn
     }
 
-    // MARK: - Cross-Tab Bridge ("Latih di Ngobrol" from Kamus)
+    // MARK: - Cross-Tab Bridge ("Latih di Ngobrol" from Kamus & Belajar)
 
     func practiceWordInNgobrol(_ entry: DictionaryEntry) {
         if let goal = CafeLesson.practice(for: entry.id) {
             cafePractice = goal
+            selectedTab = .ngobrol
+            Haptics.light()
+            return
+        }
+        if let sense = dictionaryStore.resolvedSense(for: entry), sense.practiceCard != nil {
+            guidedPractice = GuidedPracticeRequest(senseId: sense.id)
             selectedTab = .ngobrol
             Haptics.light()
             return
@@ -95,7 +123,29 @@ final class AppState {
         Haptics.light()
     }
 
-    // MARK: - Progress & Profile Updates
+    func startGuidedPractice(senseId: String, partnerPersonaId: String? = nil) {
+        guard VocabularyCatalog.sense(for: senseId)?.practiceCard != nil else { return }
+        guidedPractice = GuidedPracticeRequest(senseId: senseId, partnerPersonaId: partnerPersonaId)
+        selectedTab = .ngobrol
+        Haptics.light()
+    }
+
+    // MARK: - Progress, Mastery Evidence & Profile Updates
+
+    @discardableResult
+    func recordLearningEvidence(_ event: LearningEvidenceEvent) -> UserProgress {
+        let updated = localProgressStore.recordEvidence(event, course: learningCourse)
+        if let uid = authService.uid {
+            Task {
+                try? await firestoreService.writeMasterySnapshot(uid: uid, progress: updated)
+            }
+        }
+        return updated
+    }
+
+    func recordUnrecognizedReply(senseId: String, activityId: String, replyText: String) {
+        localProgressStore.recordUnrecognizedReply(senseId: senseId, activityId: activityId, replyText: replyText)
+    }
 
     @discardableResult
     func completeLesson(
@@ -108,7 +158,8 @@ final class AppState {
         let outcome = localProgressStore.recordLessonCompletion(
             lessonId: lessonId,
             earnedStars: stars,
-            learnedWords: learnedWords
+            learnedWords: learnedWords,
+            course: learningCourse
         )
 
         if let uid = authService.uid {

@@ -11,19 +11,29 @@ struct JourneyResident: Identifiable, Equatable {
         let pinWulanToCafe = unitNumber == 1 &&
             unit.lessons.indices.contains(1) &&
             unit.lessons[1].id == CafeLesson.id
-        return cast(for: unit.landscape, count: unit.lessons.count, height: height,
-                    pinned: pinWulanToCafe ? (lesson: 1, character: .wulan) : nil)
+        let guide = unit.guidePersonaId.flatMap { RiveCharacterAsset.from(personaId: $0) }
+        let handoff = unit.handoffPersonaId.flatMap { RiveCharacterAsset.from(personaId: $0) }
+        return cast(
+            for: unit.landscape,
+            count: unit.lessons.count,
+            height: height,
+            pinned: pinWulanToCafe ? (lesson: 1, character: .wulan) : nil,
+            guide: guide,
+            handoff: handoff
+        )
     }
 
     static func cast(for landscape: JourneyLandscape, count: Int, height: CGFloat) -> [Self] {
-        cast(for: landscape, count: count, height: height, pinned: nil)
+        cast(for: landscape, count: count, height: height, pinned: nil, guide: nil, handoff: nil)
     }
 
     private static func cast(
         for landscape: JourneyLandscape,
         count: Int,
         height: CGFloat,
-        pinned: (lesson: Int, character: RiveCharacterAsset)?
+        pinned: (lesson: Int, character: RiveCharacterAsset)?,
+        guide: RiveCharacterAsset?,
+        handoff: RiveCharacterAsset?
     ) -> [Self] {
         var characters: [RiveCharacterAsset] = switch landscape {
         case .village: [.wulan, .cakRudi, .sinta, .bima]
@@ -35,6 +45,18 @@ struct JourneyResident: Identifiable, Equatable {
         // Spread at most four distinct residents across long courses.
         let total = min(count, characters.count)
         guard total > 0 else { return [] }
+
+        // Lead with the unit's assigned guide and place the handoff guest at the last slot.
+        if let guide, let idx = characters.firstIndex(of: guide) {
+            characters.remove(at: idx)
+            characters.insert(guide, at: 0)
+        }
+        if let handoff, handoff != guide, total >= 2, let idx = characters.firstIndex(of: handoff) {
+            characters.remove(at: idx)
+            let lastSlot = min(total - 1, characters.count)
+            characters.insert(handoff, at: lastSlot)
+        }
+
         var rows = (0..<total).map { slot in
             slot * (count - 1) / max(1, total - 1)
         }

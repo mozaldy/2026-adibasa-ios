@@ -8,6 +8,7 @@ struct UnitSelectionView: View {
     let zoom: Namespace.ID
     @Binding var destination: JourneyUnit?
     @Binding var progressIndex: Int?
+    var onSelectLockedUnit: ((JourneyUnit, Int, UnitAccessDecision) -> Void)? = nil
     @State private var visible: Set<Int> = []
     @State private var focusedIndex: Int?
     @State private var trainPosition: CGFloat?
@@ -126,36 +127,53 @@ struct UnitSelectionView: View {
     }
 
     private func unitButton(_ unit: JourneyUnit, index: Int, width: CGFloat) -> some View {
+        let decision = course.accessDecision(forUnitAt: index, progress: progress)
         let active = index == (focusedIndex ?? current)
-        let complete = course.isUnitFinished(at: index, progress: progress)
+        let complete = decision.isCompleted
+        let locked = !decision.isUnlocked
         let alignRight = index.isMultiple(of: 2)
         return Button {
             Haptics.light()
             progressIndex = current
-            destination = unit
+            if locked, let onSelectLockedUnit {
+                onSelectLockedUnit(unit, index, decision)
+            } else {
+                destination = unit
+            }
         } label: {
             ZStack(alignment: .top) {
                 JourneyScenery(landscape: unit.landscape, index: index,
                                 moving: moving && visible.contains(index))
                     .brightness(colorScheme == .dark ? -0.22 : 0)
+                    .saturation(locked ? 0.55 : 1)
                     .scaleEffect(x: unit.landscape == .beach && !alignRight ? -1 : 1, y: 1)
                     .frame(width: width, height: width * 280 / 360)
                     .frame(height: width * 260 / 360, alignment: .top)
                     .background(index > 0 ? course.units[index - 1].landscape.ground : unit.landscape.ground)
                 VStack(alignment: .leading, spacing: 5) {
                     HStack(spacing: 4) {
-                        Text("Unit \(index + 1) · \(unit.landscape.title)")
+                        Text("Unit \(index + 1) · \(unit.guideDisplayName ?? unit.landscape.title)")
                             .font(.subheadline.bold())
                             .lineLimit(1).minimumScaleFactor(0.7)
                         Spacer(minLength: 0)
-                        Text("\(unit.finishedCount(progress))/\(unit.lessons.count)")
-                            .font(.caption.bold().monospacedDigit())
-                            .fixedSize()
-                        Image(systemName: complete ? "checkmark.seal.fill" : "chevron.right")
+                        if decision.hasCompatibleCatalog {
+                            Text("\(decision.masteredCount)/\(decision.totalRequiredCount)")
+                                .font(.caption.bold().monospacedDigit())
+                                .fixedSize()
+                        } else {
+                            Text("\(unit.finishedCount(progress))/\(unit.lessons.count)")
+                                .font(.caption.bold().monospacedDigit())
+                                .fixedSize()
+                        }
+                        Image(systemName: locked ? "lock.fill" : complete ? "checkmark.seal.fill" : "chevron.right")
                             .font(.caption.bold())
                     }
                     .foregroundStyle(active ? AdibasaTheme.onAction : AdibasaTheme.brandGreenDark)
-                    if index == current && !complete {
+                    if locked {
+                        Label("Terkunci", systemImage: "lock.fill")
+                            .font(.caption.bold())
+                            .foregroundStyle(active ? AdibasaTheme.onAction : AdibasaTheme.secondaryInk)
+                    } else if index == current && !complete {
                         Label("Lanjut di sini", systemImage: "tram.fill")
                             .font(.caption.bold())
                             .foregroundStyle(active ? AdibasaTheme.onAction : AdibasaTheme.brandGreenDark)
@@ -183,8 +201,14 @@ struct UnitSelectionView: View {
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(index == current && !complete ? .isSelected : [])
-        .accessibilityLabel("Unit \(index + 1), \(unit.title), \(unit.landscape.title)")
-        .accessibilityValue("\(unit.finishedCount(progress)) dari \(unit.lessons.count) pelajaran selesai")
+        .accessibilityLabel("Unit \(index + 1), \(unit.title), \(unit.guideDisplayName ?? unit.landscape.title)")
+        .accessibilityValue(
+            locked
+                ? (decision.lockReason ?? "Terkunci")
+                : decision.hasCompatibleCatalog
+                    ? "\(decision.masteredCount) dari \(decision.totalRequiredCount) kata dikuasai"
+                    : "\(unit.finishedCount(progress)) dari \(unit.lessons.count) pelajaran selesai"
+        )
         .accessibilityIdentifier("journey.unit.\(index + 1)")
     }
 }

@@ -17,28 +17,49 @@ struct JourneyPassport: View {
                     }
                     .font(.headline)
                     .foregroundStyle(AdibasaTheme.brandGreen)
-                    Text("Selesaikan semua pelajaran dalam satu unit untuk mengumpulkan cap.")
+                    Text("Kuasai semua kosakata inti dalam satu unit untuk mengumpulkan cap dan membuka unit berikutnya.")
                         .font(.subheadline)
                         .multilineTextAlignment(.center)
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 144), spacing: 16)], spacing: 22) {
                         ForEach(Array(course.units.enumerated()), id: \.element.id) { index, unit in
-                            let earned = course.isUnitFinished(at: index, progress: progress)
+                            let decision = course.accessDecision(forUnitAt: index, progress: progress)
+                            let earned = decision.isCompleted
                             VStack(spacing: 7) {
                                 Image(decorative: "Journey/" + unit.landscape.rawValue)
                                     .resizable().scaledToFit()
                                     .saturation(earned ? 1 : 0)
-                                    .opacity(earned ? 1 : 0.48)
+                                    .opacity(earned ? 1 : (decision.isUnlocked ? 0.56 : 0.34))
                                     .overlay(alignment: .topTrailing) {
                                         if earned {
                                             Image(systemName: "checkmark.seal.fill")
                                                 .font(.title).foregroundStyle(AdibasaTheme.onAction, AdibasaTheme.brandGreen)
                                                 .padding(5)
+                                        } else if !decision.isUnlocked {
+                                            Image(systemName: "lock.fill")
+                                                .font(.headline)
+                                                .foregroundStyle(AdibasaTheme.brandBrown)
+                                                .padding(7)
+                                                .background(AdibasaTheme.surfaceCard, in: Circle())
+                                                .padding(4)
                                         }
                                     }
                                     .accessibilityHidden(true)
                                 Text(unit.title).font(.headline).multilineTextAlignment(.center)
-                                Text(earned ? "Unit \(index + 1) selesai" : "\(unit.finishedCount(progress))/\(unit.lessons.count) selesai")
-                                    .font(.caption.bold())
+                                if let guide = unit.guideDisplayName {
+                                    Text("Bersama \(guide)")
+                                        .font(.caption)
+                                        .foregroundStyle(AdibasaTheme.secondaryInk)
+                                }
+                                Text(
+                                    earned
+                                        ? "Unit \(index + 1) selesai"
+                                        : !decision.isUnlocked
+                                            ? "Terkunci"
+                                            : decision.hasCompatibleCatalog
+                                                ? "\(decision.masteredCount)/\(decision.totalRequiredCount) dikuasai"
+                                                : "\(unit.finishedCount(progress))/\(unit.lessons.count) selesai"
+                                )
+                                .font(.caption.bold())
                             }
                             .padding(9)
                             .accessibilityElement(children: .combine)

@@ -12,6 +12,8 @@ struct LessonSelectionView: View {
 
     @State private var selected: Int?
     @State private var activeLesson: Lesson?
+    @State private var activeRetryLesson: Lesson?
+    @State private var showUnitCatalog = false
     @State private var arrived = false
     @State private var wasNew = false
     @State private var atPlatform = true
@@ -21,7 +23,7 @@ struct LessonSelectionView: View {
 
     private var progress: UserProgress { appState.currentUser.progress }
     private var current: Int { selected ?? unit.nextLesson(progress) }
-    private var animate: Bool { moving && activeLesson == nil }
+    private var animate: Bool { moving && activeLesson == nil && activeRetryLesson == nil }
 
     var body: some View {
         Group {
@@ -64,8 +66,59 @@ struct LessonSelectionView: View {
         .navigationTitle(unit.title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.hidden, for: .tabBar)
+        .toolbar {
+            if unit.hasMasteryCatalog {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        showUnitCatalog = true
+                    } label: {
+                        let mastered = unit.masteredSenseIds(progress).count
+                        Label("\(mastered)/\(unit.requiredSenseIds.count)", systemImage: "checklist")
+                            .font(.subheadline.bold().monospacedDigit())
+                    }
+                    .accessibilityLabel("Target kosakata unit, \(unit.masteredSenseIds(progress).count) dari \(unit.requiredSenseIds.count) dikuasai")
+                    .accessibilityIdentifier("journey.unitCatalog")
+                }
+            }
+        }
         .fullScreenCover(item: $activeLesson, onDismiss: resume) { lesson in
-            ChallengeRunnerView(lesson: lesson)
+            ChallengeRunnerView(
+                lesson: lesson,
+                unit: unit,
+                evidenceSource: .belajar,
+                onStartFocusedRetry: { retryLesson in
+                    activeRetryLesson = retryLesson
+                }
+            )
+        }
+        .fullScreenCover(item: $activeRetryLesson) { retryLesson in
+            ChallengeRunnerView(
+                lesson: retryLesson,
+                unit: unit,
+                practiceOnly: true,
+                evidenceSource: .focusedRetry
+            )
+        }
+        .sheet(isPresented: $showUnitCatalog) {
+            UnitCatalogSheet(
+                unit: unit,
+                unitNumber: number,
+                progress: progress,
+                course: appState.learningCourse,
+                onStartFocusedRetry: { retry in
+                    showUnitCatalog = false
+                    activeRetryLesson = retry
+                },
+                onPracticeSenseInNgobrol: { senseId in
+                    showUnitCatalog = false
+                    appState.startGuidedPractice(
+                        senseId: senseId,
+                        partnerPersonaId: unit.handoffPersonaId ?? unit.guidePersonaId
+                    )
+                }
+            )
+            .presentationDetents([.medium, .large])
+            .presentationDragIndicator(.visible)
         }
     }
 
@@ -231,11 +284,18 @@ struct LessonSelectionView: View {
         let lesson = unit.lessons[current]
         let result = progress.lessonProgress[lesson.id]
         let isLocked = locked(current)
+        let masteredCount = unit.masteredSenseIds(progress).count
+        let totalRequired = unit.requiredSenseIds.count
+        let remainingCount = max(0, totalRequired - masteredCount)
         return VStack(spacing: 0) {
             HStack {
-                Text("Unit \(number) · \(unit.landscape.title)")
+                Text("Unit \(number) · \(unit.guideDisplayName.map { "Bersama \($0)" } ?? unit.landscape.title)")
                 Spacer()
-                Text("\(unit.finishedCount(progress))/\(unit.lessons.count) selesai")
+                if unit.hasMasteryCatalog {
+                    Text("\(masteredCount)/\(totalRequired) dikuasai")
+                } else {
+                    Text("\(unit.finishedCount(progress))/\(unit.lessons.count) selesai")
+                }
             }
             .font(.subheadline.bold())
             .padding(.horizontal, 17).padding(.vertical, 10)
@@ -245,6 +305,13 @@ struct LessonSelectionView: View {
                 Text("Pelajaran \(current + 1) · \(lesson.challenges.count) tantangan")
                     .font(.subheadline.weight(.semibold))
                 Text(lesson.title).font(AdibasaTheme.heading).multilineTextAlignment(.center)
+                if !lesson.communicativeGoal.isEmpty {
+                    Text(lesson.communicativeGoal)
+                        .font(.caption)
+                        .foregroundStyle(AdibasaTheme.secondaryInk)
+                        .multilineTextAlignment(.center)
+                        .lineLimit(2)
+                }
                 if let result { JourneyStars(stars: result.stars) }
                 if isLocked {
                     Text("Selesaikan \(unit.lessons[unit.nextLesson(progress)].title) dulu.")
@@ -262,6 +329,18 @@ struct LessonSelectionView: View {
                 .buttonStyle(AdibasaPrimaryButtonStyle())
                 .disabled(lesson.challenges.isEmpty)
                 .accessibilityIdentifier("journey.start")
+
+                if unit.hasMasteryCatalog && remainingCount > 0 && unit.finishedCount(progress) > 0,
+                   let retryLesson = appState.learningCourse.focusedRetryLesson(for: unit, progress: progress) {
+                    Button {
+                        Haptics.light()
+                        activeRetryLesson = retryLesson
+                    } label: {
+                        Label(retryLesson.title, systemImage: "target")
+                    }
+                    .buttonStyle(AdibasaSecondaryButtonStyle())
+                    .accessibilityIdentifier("journey.focusedRetry")
+                }
             }
             .foregroundStyle(AdibasaTheme.brandBrown)
             .padding(14)
@@ -297,5 +376,121 @@ private struct JourneyStars: View {
         .font(.system(size: 17, weight: .bold))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(stars) dari 3 bintang")
+    }
+}
+
+private struct UnitCatalogSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    let unit: JourneyUnit
+    let unitNumber: Int
+    let progress: UserProgress
+    let course: LearningCourse
+    let onStartFocusedRetry: (Lesson) -> Void
+    let onPracticeSenseInNgobrol: (String) -> Void
+
+    var body: some View {
+        let masteredCount = unit.masteredSenseIds(progress).count
+        let totalCount = unit.requiredSenseIds.count
+        let remaining = unit.remainingSenseIds(progress)
+
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    AdibasaCard(padding: 16) {
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack {
+                                Text("Unit \(unitNumber) · \(unit.title)")
+                                    .font(AdibasaTheme.heading)
+                                Spacer()
+                                Text("\(masteredCount)/\(totalCount)")
+                                    .font(.headline.monospacedDigit())
+                                    .foregroundStyle(AdibasaTheme.brandGreenDark)
+                            }
+                            if let guide = unit.guideDisplayName {
+                                let handoff = unit.handoffDisplayName.map { " → Tamu: \($0)" } ?? ""
+                                Text("Pemandu: \(guide)\(handoff)")
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(AdibasaTheme.brandGreenDark)
+                            }
+                            if !unit.communicativeGoal.isEmpty {
+                                Text(unit.communicativeGoal)
+                                    .font(.subheadline)
+                                    .foregroundStyle(AdibasaTheme.secondaryInk)
+                            }
+                            ProgressView(value: Double(masteredCount), total: Double(max(1, totalCount)))
+                                .tint(AdibasaTheme.brandGreen)
+
+                            if !remaining.isEmpty,
+                               let retryLesson = course.focusedRetryLesson(for: unit, progress: progress) {
+                                Button(retryLesson.title) {
+                                    onStartFocusedRetry(retryLesson)
+                                }
+                                .buttonStyle(AdibasaPrimaryButtonStyle())
+                                .padding(.top, 4)
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("Katalog kosakata inti")
+                            .font(AdibasaTheme.subheading)
+                            .foregroundStyle(AdibasaTheme.brandBrown)
+
+                        ForEach(unit.requiredSenseIds, id: \.self) { senseId in
+                            if let sense = VocabularyCatalog.sense(for: senseId) {
+                                let rec = progress.masteryRecord(for: senseId)
+                                AdibasaCard(padding: 14) {
+                                    HStack(alignment: .top, spacing: 10) {
+                                        Image(systemName: rec.isMastered ? "checkmark.circle.fill" : "circle")
+                                            .font(.title3)
+                                            .foregroundStyle(rec.isMastered ? AdibasaTheme.brandGreenDark : AdibasaTheme.secondaryInk)
+                                            .padding(.top, 2)
+                                        VStack(alignment: .leading, spacing: 4) {
+                                            HStack {
+                                                Text(sense.form)
+                                                    .font(AdibasaTheme.word)
+                                                Spacer()
+                                                Text(rec.status.badgeText)
+                                                    .font(.caption.bold())
+                                                    .foregroundStyle(rec.isMastered ? AdibasaTheme.successText : AdibasaTheme.brandGreenDark)
+                                            }
+                                            Text(sense.glossIndonesian)
+                                                .font(.subheadline)
+                                                .foregroundStyle(AdibasaTheme.secondaryInk)
+                                            HStack(spacing: 12) {
+                                                Label("Paham", systemImage: rec.hasUnaidedComprehension ? "checkmark.circle.fill" : "circle")
+                                                Label("Pakai sendiri", systemImage: rec.hasUnaidedProduction ? "checkmark.circle.fill" : "circle")
+                                            }
+                                            .font(.caption.weight(.medium))
+                                            .foregroundStyle(AdibasaTheme.secondaryInk)
+
+                                            if !rec.isMastered && sense.practiceCard != nil {
+                                                Button("Latih di Ngobrol") {
+                                                    onPracticeSenseInNgobrol(sense.id)
+                                                }
+                                                .font(.caption.bold())
+                                                .foregroundStyle(AdibasaTheme.brandGreenDark)
+                                                .frame(minHeight: 36)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                .foregroundStyle(AdibasaTheme.brandBrown)
+                .padding(16)
+            }
+            .background(AdibasaTheme.surfaceCream.ignoresSafeArea())
+            .navigationTitle("Target unit")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Tutup") { dismiss() }
+                }
+            }
+        }
     }
 }

@@ -15,7 +15,7 @@ struct CafeLessonTests {
             JourneyUnit(id: "remote", title: "Remote", landscape: .city, lessons: [unit.lessons[0], unit.lessons[2]])
         ], isOffline: false).includingCafe()
         #expect(!remote.isOffline)
-        #expect(remote.units.first?.lessons == unit.lessons)
+        #expect(remote.units.first?.lessons == [unit.lessons[0], CafeLesson.lesson, unit.lessons[2]])
         var progress = UserProgress()
         for lesson in unit.lessons where lesson.id != CafeLesson.id {
             progress = ProgressCalculator.applyLessonCompletion(

@@ -11,24 +11,25 @@ struct KamusTests {
         var progress = UserProgress()
         #expect(store.learnedEntries(for: progress.learnedWords).isEmpty)
         for (index, lesson) in lessons.enumerated() {
-            let words = lesson.challenges.compactMap(\.wordToLearn)
+            let words = lesson.taughtSenseIds.compactMap { VocabularyCatalog.sense(for: $0)?.dictionaryWord }
             progress = ProgressCalculator.applyLessonCompletion(
                 current: progress, lessonId: lesson.id, earnedStars: 2, learnedWords: words,
                 now: Date(timeIntervalSince1970: Double(index))
             ).updatedProgress
         }
         let first = try #require(lessons.first)
+        let firstWords = first.taughtSenseIds.compactMap { VocabularyCatalog.sense(for: $0)?.dictionaryWord }
         let replay = ProgressCalculator.applyLessonCompletion(
             current: progress, lessonId: first.id, earnedStars: 3,
-            learnedWords: first.challenges.compactMap(\.wordToLearn)
+            learnedWords: firstWords
         )
         #expect(replay.newWordsAdded.isEmpty)
         let learned = store.learnedEntries(for: replay.updatedProgress.learnedWords)
         #expect(learned.count == progress.learnedWords.count)
         #expect(learned.allSatisfy { !$0.definition.isEmpty })
         let groups = VocabularyGroup.sections(entries: learned, progress: replay.updatedProgress, course: .starter)
-        #expect(groups.compactMap(\.id) == lessons.reversed().map(\.id))
-        #expect(groups.last?.entries.map(\.word) == ["piye", "matur nuwun", "mulih"])
+        #expect(groups.last?.id == first.id)
+        #expect(groups.last?.entries.map(\.word) == ["Piye kabare?", "apik", "awakmu"])
         #expect(store.filteredEntries(query: "terima kasih", filter: .all, in: learned).map(\.word) == ["matur nuwun"])
     }
 

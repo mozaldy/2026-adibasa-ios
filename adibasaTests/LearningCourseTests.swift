@@ -15,7 +15,7 @@ struct LearningCourseTests {
         #expect(course.units.allSatisfy { !$0.lessons.isEmpty })
         let lessons = course.units.flatMap(\.lessons)
         #expect(lessons.filter { $0.id != CafeLesson.id }.prefix(4).map(\.id) == [
-            "offline_lesson_1_1_1", "offline_lesson_1_1_2", "offline_lesson_1_2_1", "offline_lesson_2_1_1",
+            "offline_lesson_1_1_1", "offline_lesson_1_1_2", "offline_lesson_1_1_3", "offline_lesson_1_1_4",
         ])
         #expect(Set(lessons.map(\.id)).count == lessons.count)
         let challenges = lessons.flatMap(\.challenges)
@@ -25,9 +25,14 @@ struct LearningCourseTests {
             #expect(!lesson.challenges.isEmpty)
             for challenge in lesson.challenges {
                 switch challenge.payload {
+                case .exposure(let cards):
+                    #expect(!cards.isEmpty)
                 case .reply(let target):
                     #expect(challenge.scene == .bima)
                     #expect(CafeLesson.Reply.recognize(target.example) == target)
+                case .freeReply(let prompt):
+                    #expect(!prompt.acceptedReplies.isEmpty)
+                    #expect(VocabularyCatalog.evaluateReply(prompt.exampleReply, acceptedReplies: prompt.acceptedReplies) != .unrecognized)
                 case .multipleChoice(let options):
                     #expect(options.count >= 2)
                     #expect(options.filter(\.correct).count == 1)
@@ -154,7 +159,7 @@ struct LearningCourseTests {
 }
 
 extension LearningCourseTests {
-    @Test("Resume after the first lesson, advance on completion, and keep the train in place on replay")
+    @Test("Resume after the first lesson, advance on full mastery, and keep the train in place on replay")
     func resumeAndReplay() {
         let course = LearningCourse.starter
         var progress = UserProgress()
@@ -163,6 +168,32 @@ extension LearningCourseTests {
                 current: progress, lessonId: lesson.id, earnedStars: 2, learnedWords: []
             ).updatedProgress
         }
+        func master(_ unit: JourneyUnit) {
+            for senseId in unit.requiredSenseIds {
+                progress = ProgressCalculator.recordEvidence(
+                    LearningEvidenceEvent(
+                        senseId: senseId,
+                        activityId: "comp-\(senseId)",
+                        contextId: "ctx-c-\(senseId)",
+                        skill: .unaidedComprehension,
+                        firstAttemptCorrect: true
+                    ),
+                    current: progress,
+                    course: course
+                )
+                progress = ProgressCalculator.recordEvidence(
+                    LearningEvidenceEvent(
+                        senseId: senseId,
+                        activityId: "prod-\(senseId)",
+                        contextId: "ctx-p-\(senseId)",
+                        skill: .unaidedProduction,
+                        firstAttemptCorrect: true
+                    ),
+                    current: progress,
+                    course: course
+                )
+            }
+        }
         let first = course.units[0]
         #expect(course.currentUnit(progress) == 0)
         finish(first.lessons[0])
@@ -170,14 +201,15 @@ extension LearningCourseTests {
         #expect(!first.isFinished(progress))
         finish(first.lessons[1])
         #expect(!first.isFinished(progress))
-        finish(first.lessons[2])
+        master(first)
         #expect(first.isFinished(progress))
         #expect(course.currentUnit(progress) == 1)
         finish(first.lessons[0])
         #expect(course.currentUnit(progress) == 1)
-        #expect(progress.totalStars == 6)
+        #expect(progress.totalStars == 4)
         for unit in course.units.dropFirst() {
             for lesson in unit.lessons { finish(lesson) }
+            master(unit)
         }
         #expect(course.currentUnit(progress) == course.units.count - 1)
     }

@@ -15,12 +15,24 @@ HERE = Path(__file__).resolve().parent
 
 
 def starter():
-    names = ["UserProgress", "LearningCourse", "CafeLesson", "CurriculumModels", "ArekanPersona", "ChatModels"]
-    sources = [ROOT / f"adibasa/Core/Models/{name}.swift" for name in names]
+    model_names = [
+        "UserProgress",
+        "VocabularyCatalog",
+        "VocabularyMastery",
+        "DictionaryEntry",
+        "LearningCourse",
+        "CafeLesson",
+        "CurriculumModels",
+        "CurriculumValidator",
+        "ArekanPersona",
+        "ChatModels",
+    ]
+    sources = [ROOT / f"adibasa/Core/Models/{name}.swift" for name in model_names]
+    sources.append(ROOT / "adibasa/Core/Rive/RiveCharacterSpec.swift")
+    sources.append(ROOT / "adibasa/Core/AI/ModelSpec.swift")
     with tempfile.TemporaryDirectory() as temp:
         binary = Path(temp) / "export"
-        subprocess.run(["swiftc", *sources, ROOT / "adibasa/Core/AI/ModelSpec.swift",
-                        HERE / "export.swift", "-o", binary], check=True)
+        subprocess.run(["swiftc", *sources, HERE / "export.swift", "-o", binary], check=True)
         return json.loads(subprocess.check_output([binary], cwd=ROOT))
 
 
@@ -36,13 +48,19 @@ def phrases(text, sizes):
 def corpus(path, tasks, sizes):
     counts = Counter()
     total = 0
+    if not path.exists():
+        return total, counts
     with path.open() as stream:
         for line in stream:
             row = json.loads(line)
-            if row["task"] not in tasks:
+            if tasks is not None and row.get("task") not in tasks:
                 continue
-            final = row["messages"][-1]
-            assert final["role"] == "assistant"
+            msgs = row.get("messages", [])
+            if not msgs:
+                continue
+            final = msgs[-1]
+            if final.get("role") != "assistant":
+                continue
             counts.update(phrases(final["content"], sizes))
             total += 1
     return total, counts
@@ -83,24 +101,59 @@ def main():
     parser.add_argument("--probe", type=Path, help="Write model replies as JSONL to a new file")
     parser.add_argument("--meaning", type=Path, help="Check meanings without supplying the gloss")
     args = parser.parse_args()
+
     data = starter()
-    dictionary = {}
-    for row in json.loads((ROOT / "adibasa/Resources/Data/kamus_jawa_indo.json").read_text()):
-        dictionary.setdefault(row["word"].casefold(), []).append(row)
-    targets = Counter(i["target"].strip().casefold() for i in data["items"])
+    dictionary_rows = json.loads((ROOT / "adibasa/Resources/Data/kamus_jawa_indo.json").read_text())
+    dict_by_word = {}
+    dict_by_sense = {}
+    for row in dictionary_rows:
+        dict_by_word.setdefault(row["word"].casefold(), []).append(row)
+        if row.get("sense_id"):
+            dict_by_sense[row["sense_id"]] = row
+
+    print(f"Units: {len(data['units'])}, Lessons: {len({i['lesson'] for i in data['items']})}, Challenges: {len(data['items'])}")
+    print("CurriculumValidator errors:", len(data["validationErrors"]))
+    for err in data["validationErrors"]:
+        print("  ERROR:", err["code"], "-", err["message"])
+
+    for unit in data["units"]:
+        print(f"  Unit {unit['canonicalId']} ({unit['title']}) | guide={unit['guidePersonaId']} -> handoff={unit['handoffPersonaId']} | lessons={unit['lessonCount']} | required={len(unit['requiredSenseIds'])}")
+
+    core = [c for c in data["catalog"] if c["isCore"]]
+    missing_dict = [c["id"] for c in core if c["id"] not in dict_by_sense and c["dictionaryWord"].casefold() not in dict_by_word]
     cards = {c.casefold() for i in data["items"] for c in i["cards"]}
-    print(len(data["items"]), "challenges in", len({i["lesson"] for i in data["items"]}), "lessons")
-    print("Targets without exact entries:", sorted(targets.keys() - dictionary.keys()))
-    print("Matching labels without exact entries (slash pairs kept intact):", sorted(cards - dictionary.keys()))
-    print("Matching labels outside target list:", sorted(cards - targets.keys()))
-    sizes = {1} | {len(tokens(t)) for t in targets}
-    train = args.lm / "dataset_v3_combined/train.jsonl"
-    total, counts = corpus(train, {"arekan_reply", "arekan_persona_banter", "arekan_memory_v3"}, sizes)
-    print("v3 final Arekan training replies:", total, "train SHA256:", digest(train))
-    print("target | challenges | dictionary senses | v3 final replies containing target")
-    for t, n in targets.items():
-        print(t, n, len(dictionary.get(t, [])), counts[t], sep=" | ")
-    print("Candidate variants for review:", {w: counts[w] for w in ("pedes", "isuk")})
+    print("Core senses:", len(core), "| Missing dictionary entries:", missing_dict)
+    print("Matching labels without exact entries:", sorted(cards - dict_by_word.keys()))
+
+    sizes = {1, 2, 3} | {len(tokens(c["form"])) for c in core}
+    train_v3 = args.lm / "dataset_v3_combined/train.jsonl"
+    total_v3, counts_v3 = corpus(train_v3, {"arekan_reply", "arekan_persona_banter", "arekan_memory_v3"}, sizes)
+    if total_v3:
+        print("v3 final Arekan training replies:", total_v3, "train SHA256:", digest(train_v3))
+
+    train_v42 = args.lm / "dataset_v42_unified/train.jsonl"
+    total_v42, counts_v42 = corpus(train_v42, {"arekan_lexical_grounding"}, sizes)
+    if total_v42:
+        print("v4.2 lexical grounding replies:", total_v42)
+
+    print("\nsense_id | form | register | dict_linked | v3_hits | v42_lex_hits | review_flag")
+    zero_v3 = []
+    for c in core:
+        norm = " ".join(tokens(c["form"]))
+        v3_hit = counts_v3[norm]
+        v42_hit = counts_v42[norm]
+        if v3_hit == 0:
+            zero_v3.append((c["id"], c["form"], c["variants"]))
+        linked = "yes" if c["id"] in dict_by_sense else "word-only"
+        flag = "NEEDS_REVIEW" if c["needsNativeReview"] else "ok"
+        print(f"{c['id']} | {c['form']} | {c['register']} | {linked} | {v3_hit} | {v42_hit} | {flag}")
+
+    print("\nFlagged for native-speaker review:", len(data["reviewFlaggedSenseIds"]))
+    for c in core:
+        if c["needsNativeReview"]:
+            print(f"  - {c['id']} ({c['form']}): {c['reviewNote']}")
+    print("Zero exact hits in v3 corpus:", [(s, f) for s, f, _ in zero_v3])
+
     if not (args.probe or args.meaning):
         return
     model = args.lm / "models" / data["model"]
@@ -117,13 +170,13 @@ def main():
     if not args.probe:
         return
     with args.probe.open("x") as log:
-        for word in targets:
-            if len(dictionary.get(word, [])) != 1:
+        for c in core:
+            word = c["dictionaryWord"].casefold()
+            if len(dict_by_word.get(word, [])) != 1:
                 print("Needs manual sense selection:", word)
                 continue
-            entry = dictionary[word][0]
+            entry = dict_by_word[word][0]
             gloss = entry["definition"]
-            # Snapshot of the Kamus practice draft and a proposed alternative.
             drafts = {
                 "current": f'Rek, ajari aku nganggo tembung "{word}" ({gloss}) ing obrolan sedina-dina dong!',
                 "guided": f'Aku pemula. "{word}" artinya "{gloss}". Contoh: {entry["example_sentence"]} '

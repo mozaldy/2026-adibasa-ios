@@ -40,20 +40,20 @@ struct CafeJourneyTests {
         }
     }
 
-    @Test("Starter Unit 1 pins Wulan to the café stop while preserving distinct residents and positions")
+    @Test("Starter Unit 1 pins Wulan to the café stop and places Bima as handoff guest while preserving distinct positions")
     func starterUnit1PinsWulanToCafe() throws {
         let course = LearningCourse.starter
         let unit = try #require(course.units.first)
-        #expect(unit.lessons.count == 3)
+        #expect(unit.lessons.count == 6)
         #expect(unit.lessons[1].id == CafeLesson.id)
 
         let height = LessonMapLayout.minimumHeight(count: unit.lessons.count)
         let cast = JourneyResident.cast(for: unit, unitNumber: 1, height: height)
-        let baseline = JourneyResident.cast(for: unit.landscape, count: unit.lessons.count, height: height)
 
-        #expect(cast.map(\.character) == [.cakRudi, .wulan, .sinta])
-        #expect(cast.map(\.lesson) == [0, 1, 2])
-        #expect(cast.map(\.position) == baseline.map(\.position))
+        #expect(cast.count == 4)
+        #expect(Set(cast.map(\.character)).count == 4)
+        #expect(cast.first { $0.lesson == 1 }?.character == .wulan)
+        #expect(cast.last?.character == .bima)
     }
 
     @Test("Unit 1 café guide arrangement keeps Wulan at lesson 2 and clears all pins across landscapes and lengths")
@@ -98,18 +98,8 @@ struct CafeJourneyTests {
         }
     }
 
-    @Test("Default guide arrangement is preserved for later units and courses without a Unit 1 lesson 2 café")
+    @Test("Default guide arrangement is preserved for units without explicit guide metadata")
     func defaultGuideArrangementPreserved() {
-        let starter = LearningCourse.starter
-        for (offset, unit) in starter.units.dropFirst().enumerated() {
-            let number = offset + 2
-            let height = LessonMapLayout.minimumHeight(count: unit.lessons.count)
-            #expect(
-                JourneyResident.cast(for: unit, unitNumber: number, height: height) ==
-                    JourneyResident.cast(for: unit.landscape, count: unit.lessons.count, height: height)
-            )
-        }
-
         let noCafe = JourneyUnit(
             id: "u1",
             title: "No Cafe",
@@ -145,6 +135,7 @@ struct CafeJourneyTests {
         let unit = try #require(course.units.first)
         #expect(unit.lessons.map(\.id) == [
             "offline_lesson_1_1_1", CafeLesson.id, "offline_lesson_1_1_2",
+            "offline_lesson_1_1_3", "offline_lesson_1_1_4", "offline_lesson_1_1_5",
         ])
 
         var progress = UserProgress()
@@ -168,10 +159,6 @@ struct CafeJourneyTests {
         #expect(unit.nextLesson(progress) == 2)
         #expect(!unit.isFinished(progress))
         #expect(!unit.isLessonLocked(at: 2, progress: progress))
-
-        progress = complete([unit.lessons[2].id], on: progress)
-        #expect(unit.isFinished(progress))
-        #expect(course.currentUnit(progress) == 1)
     }
 
     @Test("Returning learners keep earned stamps and unblocked routes without synthetic café completion")
@@ -186,7 +173,8 @@ struct CafeJourneyTests {
         #expect(!unit1.isLessonLocked(at: 0, progress: legacyComplete))
         #expect(!unit1.isLessonLocked(at: 1, progress: legacyComplete))
         #expect(!unit1.isLessonLocked(at: 2, progress: legacyComplete))
-        #expect(unit1.nextLesson(legacyComplete) == 1)
+        #expect(!unit1.isLessonLocked(at: 3, progress: legacyComplete))
+        #expect(unit1.nextLesson(legacyComplete) == 3)
 
         // Mid-unit returning learner on a 4-original-lesson Unit 1 ([L1, Cafe, L2, L3, L4]).
         let longCourse = LearningCourse(
